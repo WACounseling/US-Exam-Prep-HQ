@@ -30,6 +30,15 @@ This is a separate copy of the Middle School site. It works the same way, with t
 - **My Weekly Schedule:** a 7-day calendar starting today. **+ Add** on any day adds a tutorial (morning or afternoon; exam tutorials on exam days), something they're busy with, or a day off.
 - **Extended time:** students who aren't sure what they get are told to ask that subject's teacher, who has a copy of their accommodations form.
 - **Print my plan**, **Add to my calendar** (Google, or the iPad's Calendar app), **Print my exam week page**, **Share with a parent or advisor**, and a **backup file** to move a plan to another device.
+- **Built for high school:**
+  - **Exam-day afternoons:** students are done by 2:45 p.m. on exam days, so the plan can schedule study for the *next* exam starting at 3 p.m. (on by default; a checkbox in My Weekly Schedule > My study times).
+  - **Exam review days** (Dec. 9 and 10) show on the calendar and My Study Plan. Today reminds students the night before to bring their questions and study guides.
+  - **Exam format:** on My classes, students can mark each exam as mostly multiple choice, essays, problems, or a mix. Practice exams match it: timed essay outlines, timed multiple-choice sets, or mixed problem sets.
+  - **Longer sessions** (50 or 60 minutes) and an optional **full-length practice exam** (the real exam length, including extended time) on a weekend before the student's shakiest class.
+  - **Mistake log:** after a session, or on My classes, students write down what they got wrong. Their next session for that class starts by redoing it, and practice exams start with the whole log. "✓ Got it now" clears an item.
+  - **Study groups:** "Add a study group" on My Weekly Schedule (class, topic, friends, and time). It counts as a session for that topic, and the plan works around it.
+  - **Busy-time buttons** for Work shift, Club, Driving / commute, and Varsity game, plus **Every other week** for rotating shifts.
+  - **Exam week smarts** tips: all-nighters, energy drinks, cumulative exams, two exams in one day, and phones.
 - **Short on time mode:** when an exam is close or topics don't all fit, the plan combines smaller topics into focus reviews and shows one calm note with **Add more study time**.
 - **Help** (top of every page), **Aa** text and display settings, read-aloud, and **Start over**.
 - **Demo mode:** add `?demo` to the site address to show a made-up 10th grader, Jordan, on a projector. Nothing is saved to anyone's account.
@@ -63,6 +72,9 @@ Students who sign in get a Drive folder named **Exam Prep (Upper School) - Fall 
 - `EXAM_MINUTES`: standard exam length (currently 120, from the daily planner's 8:45–10:45 exam block). Extended time is figured from this: time and a half is 180 minutes, double time 240.
 - `TUTORIAL_TIMES`: the tutorial times students choose from (morning 10:40–11:10 a.m., afternoon 3:15–3:40 p.m.). `TUTORIAL_START` / `TUTORIAL_END` is the time used for one-tap tutorial suggestions.
 - `GRADE_LEVELS`: the grades shown in setup (9–12).
+- `EXAM_DAY_STUDY`: when exam-day afternoon study can start (3 p.m.).
+- `REVIEW_DAYS`: in-class exam review days (Dec. 9 and 10).
+- `SESSION_LENGTHS`: the session lengths students can choose (20 to 60 minutes).
 - `GRADES`: the letter grade scale. Students only pick letters, and percentages are never shown.
 - `DRIVE_FOLDER_NAME` and `SEMESTER_LABEL`: change each semester so students get a fresh Drive folder.
 - `STORAGE_PREFIX`: the name for saved data in the browser. **Keep it different from the Middle School site** (it's `examPrepHQ.upper`). Both sites share one web address, so they'd otherwise share saved plans on the same device.

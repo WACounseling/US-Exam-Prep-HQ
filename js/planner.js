@@ -12,8 +12,10 @@
     const dow = D.dow(date);
     const tut = (state.tutorials || []).filter(t => t.date === date && t.start && t.end).map(t => [D.toMin(t.start), D.toMin(t.end)])
       .concat((state.skips || []).filter(k => k.date === date).map(k => [D.toMin(k.start), D.toMin(k.end)]));
-    return tut.concat(state.busy
-      .filter(b => (b.type === "weekly" && (b.days || []).includes(dow)) || (b.type === "once" && b.date === date))
+    const weekNo = d => Math.floor(D.diff("2026-01-04", D.addDays(d, -D.dow(d))) / 7);
+    const groups = (state.groups || []).filter(g => g.date === date && g.start && g.end).map(g => [D.toMin(g.start), D.toMin(g.end)]);
+    return tut.concat(groups, state.busy
+      .filter(b => (b.type === "weekly" && (b.days || []).includes(dow) && (!b.biweekly || Math.abs(weekNo(date) - weekNo(b.anchor || date)) % 2 === 0)) || (b.type === "once" && b.date === date))
       .filter(b => b.start && b.end)
       .map(b => [D.toMin(b.start), D.toMin(b.end)]));
   }
@@ -46,7 +48,10 @@
       const win = weekend ? [D.toMin(p.weekendStart), D.toMin(p.weekendEnd)] : [D.toMin(p.weekdayStart), D.toMin(p.weekdayEnd)];
       if (!(win[1] > win[0])) continue;
       let cap = Number(weekend ? p.maxWeekend : p.maxWeekday) || 0;
-      if (examDates.has(d)) cap = Math.max(1, cap - 1);   // lighter load on exam days
+      if (examDates.has(d) && !weekend && p.examAfternoons !== false && CFG.EXAM_DAY_STUDY) {
+        // Done by mid-afternoon on exam days: study for the next exam while it's fresh.
+        win[0] = Math.min(win[0], D.toMin(CFG.EXAM_DAY_STUDY.start));
+      } else if (examDates.has(d)) cap = Math.max(1, cap - 1);   // lighter load on exam days
       if (d === D.today()) {
         // Don't schedule sessions that have already started today.
         const now = new Date();
@@ -229,10 +234,16 @@
       const extras = allRes.filter(r => !/\bpgs?\.|\bpp?\.|page|section|chapter|\bch\.|in the packet|review packet/i.test(r)).map(lc).slice(0, 3);
       const gather = [hasPacket ? "your whole review packet" : "your study guide", ...extras];
       if (!extras.some(r => /quiz/i.test(r))) gather.push("any old quizzes");
+      const fmt = (state.classes[task.classId] || {}).format || "";
+      const practice = {
+        essay: `Pick 2 essay questions your teacher might ask${all.length ? ` (think ${joinList(all.slice(0, 3))})` : ""}. Outline each in 8 minutes: a thesis, 3 points, and the evidence for each. Then write one full body paragraph.`,
+        mc: `Do 25 multiple-choice practice questions from every section in 25 minutes. Cover the choices, answer in your head first, then pick.`,
+        problems: `Do a timed mixed set of 8 to 10 problems from every unit${all.length ? ` (${joinList(all.slice(0, 4))})` : ""}. Show all your work.`
+      }[fmt] || `Without notes, answer questions from every section${all.length ? `: ${joinList(all)}` : ""}.`;
       steps = [
         `Gather ${joinList(gather)}.`,
-        `Without notes, answer questions from every section${all.length ? `: ${joinList(all)}` : ""}.`,
-        "Check your answers against the study guide. Mark everything you missed.",
+        practice,
+        fmt === "essay" ? "Check your outlines against your notes: is every point backed by specific evidence?" : "Check your answers against the study guide. Mark everything you missed.",
         "Spend the last few minutes on just the parts you missed.",
         `Pack your bag for tomorrow${g && g.bring ? `: ${lc(g.bring)}` : ""}.`
       ];
@@ -347,6 +358,8 @@
       case "mix": return `${cls}: mix and teach`;
       case "review": return `${cls}: quick review`;
       case "focus": return `${cls}: focus review`;
+      case "group": return `${cls}: study group`;
+      case "fulltest": return `${cls}: full-length practice exam`;
       case "test": return `${cls}: practice exam`;
       case "gear": return "Gear check: get organized";
       default: return cls;
@@ -368,7 +381,7 @@
     }
 
     const tasks = buildTasks(state);
-    const sameKind = (t, s) => t.kind === s.kind || (s.kind === "focus" && t.rep === 0 && t.kind !== "test");
+    const sameKind = (t, s) => t.kind === s.kind || (s.kind === "focus" && t.rep === 0 && t.kind !== "test") || (s.kind === "group" && t.kind !== "test");
     kept.forEach(s => {
       const match = tasks.find(t => !t.done && t.classId === s.classId && t.topicId === s.topicId && sameKind(t, s));
       if (match) { match.done = true; match.doneDate = s.date; }
@@ -462,6 +475,60 @@
     // 1) Kick-off gear check in the very first slot (unless already done).
     if (!kept.some(s => s.kind === "gear") && !short && slots.length) {
       place(slots[0], { classId: "general", topicId: "gear", topicText: "All classes", kind: "gear" });
+    }
+
+    // 1b) Study groups the student added: each counts as a session for its topic.
+    const extraSessions = [];
+    (state.groups || []).forEach(g => {
+      const id = "group-" + g.id;
+      if (kept.some(k => k.id === id)) return;
+      const t = tasks.find(x => !x.done && x.classId === g.classId && x.kind !== "test" && (!g.topicId || x.baseId === g.topicId || x.topicId === g.topicId));
+      if (t) t.done = true;
+      const cls = window.Store.className(g.classId);
+      const topic = g.topicText || (t && (t.name || t.topicText)) || "your study guide";
+      extraSessions.push({
+        id, date: g.date, start: g.start, end: g.end, classId: g.classId, topicId: t ? t.topicId : "", baseId: t ? t.baseId : "", topicText: topic,
+        resources: t ? t.resources : [], kind: "group", title: `${cls}: study group`, friends: g.friends || "", groupId: g.id, done: false,
+        overview: `Study group${g.friends ? ` with ${g.friends}` : ""} on ${topic}.`,
+        steps: ["Agree on the goal for today before you start.", "Quiz each other with notes closed. Take turns asking.", "Each person teaches one part out loud.", "Write down anything nobody could explain, and ask your teacher."],
+        tip: `Study group on ${topic}. Quiz each other, teach each part out loud, and write down questions for your teacher.`
+      });
+    });
+
+    // 1c) Optional full-length practice exam on a weekend before the shakiest class's exam.
+    const p = state.prefs;
+    if (p.fullPractice && !kept.some(k => k.kind === "fulltest")) {
+      const mins = window.Store.examMinutes();
+      const conf = id => { const c = state.classes[id]; const ts = (c.topics || []); return ts.length ? ts.reduce((a, x) => a + Number(x.conf || 3), 0) / ts.length : Number(c.confidence) || 3; };
+      const cands = CFG.EXAMS.filter(e => D.diff(today, e.date) >= 3).sort((a, b) => conf(a.id) - conf(b.id));
+      for (const e of cands) {
+        const days = Array.from(new Set(slots.map(sl => sl.date))).filter(d => D.isWeekend(d) && D.diff(d, e.date) >= 2).sort().reverse();
+        let placed = false;
+        for (const d of days) {
+          const win = [D.toMin(p.weekendStart), D.toMin(p.weekendEnd)];
+          const free = subtract(win, busyOn(state, d)).find(([a, b]) => b - a >= mins);
+          if (!free) continue;
+          const st0 = free[0], en0 = st0 + mins;
+          slots.filter(sl => sl.date === d && sl.start < en0 && sl.end > st0).forEach(sl => { sl.task = { kind: "blocked" }; });
+          const fmt = (state.classes[e.id] || {}).format || "";
+          const ext = mins > CFG.EXAM_MINUTES;
+          extraSessions.push({
+            id: uid(), date: d, start: D.toTime(st0), end: D.toTime(en0), classId: e.id, topicId: "fulltest", baseId: "fulltest", topicText: "Full-length practice exam",
+            resources: [], kind: "fulltest", title: `${window.Store.className(e.id)}: full-length practice exam`, done: false,
+            overview: `A full ${mins}-minute run-through of your ${window.Store.className(e.id)} exam${ext ? " with your extended time" : ""}, to build stamina for the real thing.`,
+            steps: [
+              "Set up like exam day: a quiet room, your phone in another room, and only the supplies you're allowed.",
+              `Set a timer for ${mins} minutes and work straight through.`,
+              fmt === "essay" ? "Answer a full essay question or two from your study guide, start to finish." : fmt === "mc" ? "Answer as many practice questions from every section as you can, at real-exam speed." : fmt === "problems" ? "Work a full set of problems from every unit, showing all your work." : "Answer questions from every section of your study guide, at real-exam speed.",
+              "Follow your pacing plan: look it over, answer, then check.",
+              "When time's up, check everything and add each mistake to your mistake log."
+            ]
+          });
+          placed = true;
+          break;
+        }
+        if (placed) break;
+      }
     }
 
     // 2) Reserve a practice exam as close to each exam as possible (ideally the day before).
@@ -590,6 +657,21 @@
       trimmed++;
     });
 
+    // 4d) Mistake log: the next session for a class starts with its newest mistakes; practice exams start with all of them.
+    CFG.EXAMS.forEach(e => {
+      const open = ((state.classes[e.id] || {}).mistakes || []).filter(m => !m.fixed);
+      if (!open.length) return;
+      const upcoming = sessions.concat(extraSessions).filter(x => x.classId === e.id && x.date >= today && !x.done)
+        .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+      const next = upcoming.find(x => x.kind !== "test" && x.kind !== "fulltest" && x.kind !== "group");
+      const addStep = (x, text) => {
+        x.steps = [text].concat(x.steps || []);
+        x.tip = `${x.overview} ${x.steps.map((y, i) => `${i + 1}. ${y}`).join(" ")}${x.extra ? ` Tip: ${x.extra}` : ""}`;
+      };
+      if (next) addStep(next, `Start with your mistake log: redo ${open.slice(-2).map(m => `“${m.text}”`).join(" and ")}.`);
+      upcoming.filter(x => x.kind === "test" || x.kind === "fulltest").forEach(x => addStep(x, `First, redo everything in your mistake log (${open.length} item${open.length === 1 ? "" : "s"}).`));
+    });
+
     // 4c) Missed sessions the student folded forward: add a short review to that class's next session.
     kept.filter(k => k.folded).forEach(f => {
       const target = sessions.filter(x => x.classId === f.classId && x.date >= today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
@@ -618,7 +700,7 @@
     else if (shortfall) warnings.push("Some practice exams didn't fit before their exams. Tap “Add more study time” to fit them in.");
     if (!slots.length) warnings.push("There's no open study time before your next exam. Tap “Add more study time.”");
 
-    const all = kept.concat(sessions).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    const all = kept.concat(sessions, extraSessions).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     return { generatedAt: Date.now(), startDate, sessions: all, warnings, note, mode: short || merged || shortfall ? "short" : "normal", merged, trimmed, shortfall, freeSlots: slots.filter(s => !s.task).length, totalSlots: slots.length };
   }
 

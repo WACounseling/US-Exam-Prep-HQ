@@ -32,7 +32,7 @@ window.CONTENT = {
       ]
     },
     {
-      id: "testday", emoji: "🎯", title: "Test day", blurb: "A plan for your 70 minutes.",
+      id: "testday", emoji: "🎯", title: "Test day", blurb: "A plan for your 2-hour exam.",
       cards: [
         { title: "First 2 minutes", body: "Breathe. Flip through the whole exam so nothing surprises you.", try: "Jot down formulas or memory tricks in the margin right away (if your teacher allows it)." },
         { title: "Easy ones first", body: "Answer what you know to bank points. Circle hard ones and come back.", try: "Check the clock halfway through. Are you about halfway done?" },
@@ -44,9 +44,19 @@ window.CONTENT = {
     { id: "tutorials", emoji: "🙋", title: "Tutorials", blurb: "Get the most from 3:15 to 3:40.", special: true },
     { id: "time", emoji: "⏱️", title: "Extended time", blurb: "Your time is yours. Use all of it.", special: true },
     {
+      id: "bigexams", emoji: "🎓", title: "Exam week smarts", blurb: "For 2-hour exams and a busy week.",
+      cards: [
+        { title: "All-nighters backfire", body: "Your brain saves what you studied while you sleep. Skipping sleep before a 2-hour exam costs more than the extra study time gives you.", try: "Stop studying an hour before bed the night before an exam." },
+        { title: "Skip the energy drinks", body: "Lots of caffeine can make you jittery, and the crash can hit halfway through a long exam.", try: "Eat a real breakfast and bring water and a snack." },
+        { title: "Cumulative means mix it up", body: "A semester exam covers every unit, so practice old units alongside new ones instead of one unit at a time.", try: "Start each session with 3 questions from an older unit." },
+        { title: "Two exams in one day", body: "If you have a conflict exam or two exams on the same day, study the harder one first and keep the other to a quick review.", try: "Plan a short break and a snack between them." },
+        { title: "Phone in another room", body: "Even a phone face-down on your desk pulls your focus. Out of sight works much better.", try: "Put it in another room for each study session, and check it on your break." }
+      ]
+    },
+    {
       id: "balance", emoji: "🌿", title: "Stay balanced", blurb: "Sleep and fun are part of studying.",
       cards: [
-        { title: "Sleep is study time", body: "Your brain saves what you learned while you sleep. Most kids your age need 9 or more hours.", try: "Pick a screens-off time for exam week and stick to it." },
+        { title: "Sleep is study time", body: "Your brain saves what you learned while you sleep. Teens need 8 to 10 hours.", try: "Pick a screens-off time for exam week and stick to it." },
         { title: "Keep moving", body: "Practices, walks, and dance breaks all help your brain focus.", try: "Use your 5-minute breaks to get up and move." },
         { title: "One exam is one day", body: "A test shows what you know that day. It doesn't measure how smart you are or who you are.", try: "Swap \"I'm bad at this\" for \"I'm still learning this.\"" },
         { title: "Nerves are normal", body: "A little nervousness means you care. If worry gets big or won't go away, talk to someone.", try: "Tell a parent, teacher, advisor, or counselor. That's a strong move." }

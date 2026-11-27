@@ -48,7 +48,7 @@
   function freshState() {
     const classes = {};
     BASE_EXAMS.forEach(e => {
-      classes[e.id] = { course: "", guideFrom: "", period: "", grade: "", confidence: 3, topics: [], guides: [], nickname: "", questions: "", skip: false };
+      classes[e.id] = { course: "", guideFrom: "", period: "", grade: "", confidence: 3, topics: [], guides: [], nickname: "", questions: "", skip: !!e.defaultOff, conflict: false };
     });
     OTHER_IDS.forEach(id => {
       classes[id] = { course: "", guideFrom: "", period: "", grade: "", confidence: 3, topics: [], guides: [], nickname: "", questions: "", enabled: false, name: "", examDate: "" };
@@ -69,6 +69,8 @@
         sessionLen: 30,
         maxWeekday: 2, maxWeekend: 3,
         freeDay: 6,           // keep Saturday free by default (-1 = none)
+        examAfternoons: true, // study for the next exam on exam-day afternoons
+        fullPractice: false,  // one full-length practice exam on a weekend
         offDates: []
       },
       // MindPrint profile, matching the report: skills in each category, strongest first.
@@ -117,7 +119,9 @@
   // Active exams: main classes the student takes, plus their named "Other" classes with a date.
   function syncExams(state) {
     const st = state || Store.state;
-    const active = BASE_EXAMS.filter(e => !(st.classes[e.id] && st.classes[e.id].skip));
+    // A class moved to the conflict day uses that date instead.
+    const active = BASE_EXAMS.filter(e => !(st.classes[e.id] && st.classes[e.id].skip))
+      .map(e => (st.classes[e.id] && st.classes[e.id].conflict && CFG.CONFLICT_DATE) ? Object.assign({}, e, { date: CFG.CONFLICT_DATE, conflict: true }) : e);
     OTHER_IDS.forEach((id, i) => {
       const c = st.classes[id];
       if (c && c.enabled && c.name && c.examDate) {

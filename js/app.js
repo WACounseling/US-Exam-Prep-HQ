@@ -350,7 +350,7 @@
         </div>
         <div class="modal-foot d-actions">
           ${!x.done ? `<button class="btn" data-act="details-start" data-id="${x.id}">▶ ${late ? "Do it now" : "Start"}</button>
-            <button class="btn ghost" data-act="details-move" data-id="${x.id}">Move it</button>
+            ${x.kind === "group" ? `<button class="btn ghost" data-act="group-del" data-id="${x.groupId}">Remove study group</button>` : `<button class="btn ghost" data-act="details-move" data-id="${x.id}">Move it</button>`}
             ${late ? `<button class="btn ghost" data-act="fold-session" data-id="${x.id}">Fit into next session</button>` : ""}` : ""}
           <button class="btn ghost" data-act="details-done" data-id="${x.id}">${x.done ? "Mark not done" : "✓ Mark done"}</button>
           ${inClass && !x.done ? `<button class="linkish small" data-act="details-stuck" data-id="${x.id}">🙋 Stuck? Ask my teacher</button>` : ""}
@@ -371,7 +371,7 @@
         ${stepsHTML(x, { compact: true })}
         ${!x.done ? `<div class="s-actions">
           ${startable || opts.big ? `<button class="btn small start-btn" data-act="focus" data-id="${x.id}">▶ ${late ? "Do it now" : "Start"}</button>` : ""}
-          <button class="linkish small" data-act="move-session" data-id="${x.id}">${late ? "Move to a new time" : "Can't do it? Move it"}</button>
+          ${x.kind === "group" ? "" : `<button class="linkish small" data-act="move-session" data-id="${x.id}">${late ? "Move to a new time" : "Can't do it? Move it"}</button>`}
           ${late ? `<button class="linkish small" data-act="fold-session" data-id="${x.id}">Fit it into my next ${esc(S.className(x.classId))} session</button>` : ""}
         </div>` : ""}
 
@@ -511,6 +511,7 @@
         <p><b>How does ${topic ? `“${esc(topic.text)}”` : "this topic"} feel now?</b></p>
         <div class="conf big-conf" role="group" aria-label="How it feels now">${confButtons("focus-feel", current)}</div>
         <p class="xs muted">Your plan adjusts to your answer: shaky topics get more practice, solid ones get less.</p>
+        ${x.classId !== "general" && x.kind !== "group" ? `<div class="field" style="text-align:left;margin-top:12px"><label for="focus-mistake">Anything you got wrong? <span class="muted" style="font-weight:500">(optional, for your mistake log)</span></label><input id="focus-mistake" type="text" maxlength="140" value="${esc(focus.mistake || "")}" placeholder="Like: forgot to carry the negative sign"></div>` : ""}
         ${x.classId !== "general" ? (focus.stuck
           ? `<div class="note small" style="margin-top:10px">Added to your questions for your teacher. <a href="#week" data-act="focus-tutorial" data-class="${x.classId}">Plan a tutorial</a></div>`
           : `<p style="margin-top:12px"><button class="btn small ghost" data-act="focus-stuck">🙋 Stuck? Ask my teacher</button></p>`) : ""}
@@ -537,6 +538,9 @@
     const cls = s.classes[x.classId];
     const topic = cls && cls.topics.find(t => t.id === x.baseId);
     if (topic && focus.picked && Number(topic.conf) !== focus.picked) { if (!topic.firstConf) topic.firstConf = Number(topic.conf); topic.conf = focus.picked; changed = true; }
+    const mk = ($("#focus-mistake") || {}).value;
+    if (cls && mk && mk.trim()) { cls.mistakes = (cls.mistakes || []).concat([{ id: uid(), date: D.today(), topic: (x.topicText || "").split(":")[0], text: mk.trim() }]); changed = true; }
+    focus.mistake = "";
     save();
     if (changed) { rebuildQuiet(); toast("Got it. Your plan adjusted to how that topic feels."); }
     else toast("Session done. Nice work.");
@@ -708,6 +712,9 @@
         ${list("morning-" + examToday.id, ["Eat breakfast", "Bring your supplies, water, and a snack", "Know which room you're in", "One slow breath: in for 4, out for 6"])}
         <p class="small"><b>Your pacing plan for ${mins} minutes${extra ? " (with your extended time)" : ""}:</b> look it over for ${preview} minutes, answer for ${answer}, check for ${check}. Around minute ${half}, you should be about halfway.${extra ? " Use all of your time." : ""}</p>
         <button class="btn small ghost" data-act="breathe">Breathe with me (1 minute)</button>
+        ${CFG.EXAM_TUTORIALS && CFG.EXAM_TUTORIALS.dates.includes(today) && CFG.EXAMS.some(e => e.date > today) ? `
+          <div class="exam-tuts"><b>After your exam:</b> ${CFG.EXAM_TUTORIALS.times.map(t => `${esc(t.label)} (${D.clock(t.start)} to ${D.clock(t.end)})`).join(" and ")}, with lunch in between. Use one for your next exam.
+          <button class="btn small" data-act="add-open" data-mode="tutorial" data-d="${today}" data-class="${(CFG.EXAMS.filter(e => e.date > today).sort((a, b) => a.date.localeCompare(b.date))[0] || {}).id || ""}">🙋 Add an exam tutorial</button></div>` : ""}
       </section>`;
     }
     const partTips = name => /listen/i.test(name) ? ["Bring earbuds and a fully charged iPad", "Do a quick listening warm-up: numbers, dates, and spelled words"]
@@ -721,6 +728,15 @@
         ${x.guess ? `<p class="small">Not sure this is your day? Pick your period on My classes.</p>` : ""}
       </section>`;
     });
+    const rv = (CFG.REVIEW_DAYS || []).find(d => d === today || d === D.addDays(today, 1));
+    if (rv) {
+      const qs = CFG.EXAMS.reduce((n, e) => n + ((st().classes[e.id].questions || "").trim() ? (st().classes[e.id].questions.trim().split("\n").length) : 0), 0);
+      html += `<section class="panel day-card review-card" aria-labelledby="rv-h">
+        <h2 id="rv-h">📝 ${rv === today ? "Today is" : "Tomorrow is"} an exam review day</h2>
+        <p>Teachers review in class. It's the best time to ask about anything you're unsure of.</p>
+        ${list("review-" + rv, [`Bring your questions${qs ? ` (you have ${qs} saved on My classes)` : ""}`, "Bring your study guides and notes", "Star anything you don't understand yet, so you can ask about it"])}
+      </section>`;
+    }
     if (examTomorrow) {
       html += `<section class="panel day-card" style="${colorVars(examTomorrow.id)}" aria-labelledby="nb-h">
         <h2 id="nb-h">🌙 ${esc(S.className(examTomorrow.id))} exam tomorrow</h2>
@@ -955,7 +971,7 @@
     return `
       <h1 id="wiz-h">Your classes</h1>
       <p class="muted">For each exam, pick your letter grade and the face that matches how you feel. Classes you're less sure about get more study time. Not sure of your grade? Skip it.</p>
-      <p class="small">Don't have one of these exams? Uncheck it. Have another exam? Add it at the bottom. You'll upload your study guides after setup, on My classes.</p>
+      <p class="small">Check each exam you have (Computer Science starts unchecked). Have another exam? Add it at the bottom. If an exam moves to the conflict day, you can change it later on My classes. You'll upload your study guides after setup, on My classes.</p>
       <div class="wiz-classes">${slots.filter(e => !e.other).map(row).join("")}${slots.filter(e => e.other && others.includes(e.id)).map(row).join("")}</div>
       ${free ? `<button class="btn ghost" data-act="add-other" style="margin-top:12px">+ Add another class</button>` : ""}`;
   }
@@ -1000,7 +1016,7 @@
       <p class="muted">${CFG.MINDPRINT ? "Both are optional." : "It's optional."}</p>
       <div class="field"><label>Do you get extended time on tests?</label>
         <div class="seg">${opts.map(([v, l]) => `<button type="button" data-act="set" data-path="accom.extended" data-plan="1" data-v="${v}" aria-pressed="${s.accom.extended === v}">${l}</button>`).join("")}</div>
-        ${s.accom.extended === "unsure" ? `<p class="xs muted" style="margin:6px 0 0">That's OK. Ask your advisor, then update it in Tips &gt; Extended time.</p>` : ""}
+        ${s.accom.extended === "unsure" ? `<p class="xs muted" style="margin:6px 0 0">That's OK. Ask one of your teachers: they have a copy of your accommodations form. Then update it in Tips &gt; Extended time.</p>` : ""}
       </div>
       ${CFG.MINDPRINT ? `<div class="field" style="margin-top:20px"><label>Do you have your MindPrint report?</label>
         ${S.mpIsSet() ? `<p class="small">✓ MindPrint added.</p>` : `
@@ -1039,7 +1055,7 @@
   }
 
   /* ---------- Shared editors (used in setup and on My week) ---------- */
-  const PRESETS = [["⚽", "Practice"], ["🏀", "Game"], ["🎭", "Rehearsal"], ["🎵", "Lesson"], ["📖", "Tutoring"], ["🙏", "Religious service"], ["🍽️", "Family time"], ["➕", "Something else"]];
+  const PRESETS = [["💼", "Work shift"], ["🎯", "Club"], ["🚗", "Driving / commute"], ["🏟️", "Varsity game"], ["⚽", "Practice"], ["🏀", "Game"], ["🎭", "Rehearsal"], ["🎵", "Lesson"], ["📖", "Tutoring"], ["🙏", "Religious service"], ["🍽️", "Family time"], ["➕", "Something else"]];
 
   function busyEditor() {
     const s = st();
@@ -1061,7 +1077,8 @@
           </div>
         </div>
         ${ui.busyType === "weekly"
-          ? `<fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend class="small" style="font-weight:600;margin-bottom:4px">Which days? <span class="muted" style="font-weight:500">Tap a quick choice or pick days</span></legend>${dayPicker([])}</fieldset>`
+          ? `<fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend class="small" style="font-weight:600;margin-bottom:4px">Which days? <span class="muted" style="font-weight:500">Tap a quick choice or pick days</span></legend>${dayPicker([])}
+              <label class="check-line small" style="margin-top:8px"><input type="checkbox" id="b-biweekly"> Every other week, starting this week (like a rotating shift)</label></fieldset>`
           : `<div class="field"><label for="b-date">Date</label><input id="b-date" type="date" required min="${D.today()}"></div>`}
         <div class="fields">
           <div class="field"><label for="b-start">Starts</label><input id="b-start" type="time" value="16:00" required></div>
@@ -1105,6 +1122,7 @@
     CFG.EXAMS.forEach(e => dates.add(e.date));
     (s.tutorials || []).forEach(t => dates.add(t.date));
     S.allParts().forEach(p => dates.add(p.date));
+    (CFG.REVIEW_DAYS || []).filter(d => d >= today).forEach(d => dates.add(d));
 
     // Next 7 days starting today; then the rest grouped by week; earlier days folded away.
     const all = Array.from(dates).sort();
@@ -1138,6 +1156,7 @@
         <div class="day-label"><b>${D.days[D.dow(d)]}</b><span>${D.pretty(d, false)}${d === today ? ", today" : ""}</span></div>
         <div class="sessions">
           ${exams.map(e => `<div class="exam-pill" style="${colorVars(e.id)}">⭐ ${esc(S.className(e.id))} exam (${S.examMinutes()} min)</div>`).join("")}
+          ${(CFG.REVIEW_DAYS || []).includes(d) ? `<div class="review-pill"><span aria-hidden="true">📝</span><span><b>Exam review day in class.</b> Bring your questions and study guides.</span></div>` : ""}
           ${S.allParts().filter(p => p.date === d).map(partPill).join("")}
           ${tuts.map(tutorialPill).join("")}
           ${ses.map(sessionChip).join("")}
@@ -1436,6 +1455,18 @@
       ${s.plan && s.planStale ? `<div class="btn-row" style="margin-top:20px"><button class="btn big" data-act="build">Update my plan</button></div>` : ""}`;
   }
 
+  // Mistake log: things the student got wrong, redone at the start of later sessions.
+  function mistakeLog(id) {
+    const c = st().classes[id];
+    const open = (c.mistakes || []).filter(m => !m.fixed);
+    return `<details class="more mistake-log" ${open.length ? "open" : ""}>
+      <summary class="small"><b>My mistake log</b>${open.length ? ` (${open.length})` : ""}</summary>
+      <p class="xs muted">Write down what you got wrong. Your next session starts by redoing it, and so does your practice exam.</p>
+      ${open.length ? `<ul class="mistakes">${open.map(m => `<li><span>${esc(m.text)}${m.topic ? ` <span class="xs muted">(${esc(m.topic)})</span>` : ""}</span><button class="linkish small" data-act="mistake-fix" data-class="${id}" data-id="${m.id}">✓ Got it now</button></li>`).join("")}</ul>` : ""}
+      <form data-mistakeform="${id}" class="mistake-add"><label class="sr-only" for="mk-${id}">Add a mistake</label><input id="mk-${id}" type="text" maxlength="140" placeholder="Like: mixed up mitosis and meiosis"><button class="btn small" type="submit">Add</button></form>
+    </details>`;
+  }
+
   function manageClasses() {
     const s = st();
     const skipped = S.baseExams.filter(e => s.classes[e.id].skip);
@@ -1504,9 +1535,6 @@
         <div>
           ${e.other ? `${otherFields(e.id)}<p><button class="linkish small" data-act="remove-other" data-class="${e.id}">Remove this class</button></p>` : ""}
           ${Object.keys(CFG.COURSES || {}).length ? `<div class="field">${coursePicker(e.id, false)}${guideStatus(e.id)}</div>` : ""}
-          ${!e.other && S.otherIds && S.otherIds.length ? `<p class="xs"><button class="linkish small" data-act="toggle-skip" data-class="${e.id}">I don't have this exam</button></p>` : ""}
-          ${periodPicker(e.id) ? `<div class="field">${periodPicker(e.id)}</div>` : ""}
-          ${S.partsFor(e.id).length ? `<div class="parts-list"><b>In-class exam parts</b><ul>${S.partsFor(e.id).map(p => `<li>${partIcon(p.name)} ${esc(p.name)}: ${D.pretty(p.date)}${p.guess ? " (pick your period)" : ""}</li>`).join("")}<li>⭐ Exam day: ${D.pretty(e.date)}</li></ul></div>` : ""}
           <div class="field">${gradePicker(e.id, c.grade, "My letter grade", false)}</div>
           <div class="field"><label id="cl-${e.id}">How I feel about this class</label><div class="conf" role="group" aria-labelledby="cl-${e.id}">${confButtons("class-conf", c.confidence, `data-class="${e.id}"`)}</div></div>
           <label class="drop" data-drop="${e.id}">
@@ -1515,6 +1543,16 @@
           </label>
           ${c.guides.length ? `<ul class="guide-files">${c.guides.map((g, i) => `<li>📄 ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.name)}</a>` : esc(g.name)} <button class="icon-btn" data-act="guide-del" data-class="${e.id}" data-i="${i}" aria-label="Remove ${esc(g.name)}">✕</button></li>`).join("")}</ul>` : ""}
           <button class="linkish small" style="margin-top:8px" data-act="paste" data-class="${e.id}">Or paste the text</button>
+          <div class="card-extras">
+          <div class="field"><label>What's the exam mostly? <span class="muted" style="font-weight:500">(optional)</span></label>
+            <div class="seg">${[["mc", "Multiple choice"], ["essay", "Essays"], ["problems", "Problems"], ["mix", "A mix"]].map(([v, l]) => `<button type="button" data-act="set" data-path="classes.${e.id}.format" data-plan="1" data-v="${v}" aria-pressed="${st().classes[e.id].format === v}">${l}</button>`).join("")}</div>
+            <p class="xs muted" style="margin:4px 0 0">Your practice exams will match it.</p></div>
+          ${mistakeLog(e.id)}
+          ${!e.other && CFG.CONFLICT_DATE && S.baseExams.find(x => x.id === e.id) && S.baseExams.find(x => x.id === e.id).date !== CFG.CONFLICT_DATE ? `<label class="check-line small conflict-line"><input type="checkbox" data-act="toggle-conflict" data-class="${e.id}" ${st().classes[e.id].conflict ? "checked" : ""}> My exam is on the conflict day (${D.pretty(CFG.CONFLICT_DATE)})</label>` : ""}
+          ${!e.other && S.otherIds && S.otherIds.length ? `<p class="xs"><button class="linkish small" data-act="toggle-skip" data-class="${e.id}">I don't have this exam</button></p>` : ""}
+          ${periodPicker(e.id) ? `<div class="field">${periodPicker(e.id)}</div>` : ""}
+          ${S.partsFor(e.id).length ? `<div class="parts-list"><b>In-class exam parts</b><ul>${S.partsFor(e.id).map(p => `<li>${partIcon(p.name)} ${esc(p.name)}: ${D.pretty(p.date)}${p.guess ? " (pick your period)" : ""}</li>`).join("")}<li>⭐ Exam day: ${D.pretty(e.date)}</li></ul></div>` : ""}
+          </div>
         </div>
         <div>
           <h2 class="h4">Study guide topics</h2>
@@ -1574,6 +1612,7 @@
       const dow = D.dow(d);
       const items = [];
       CFG.EXAMS.filter(e => e.date === d).forEach(e => items.push({ t: "00:00", html: `<div class="cal-exam" style="${colorVars(e.id)}">⭐ ${esc(S.className(e.id))} exam</div>` }));
+      if ((CFG.REVIEW_DAYS || []).includes(d)) items.push({ t: "00:00", html: `<div class="cal-review">📝 Exam review day (in class)</div>` });
       S.allParts().filter(x => x.date === d).forEach(x => items.push({ t: "00:00", html: `<div class="cal-part" style="${colorVars(x.classId)}">${partIcon(x.name)} ${esc(S.className(x.classId))} ${esc(x.name.toLowerCase())} (in class)</div>` }));
       if ((p.offDates || []).includes(d)) items.push({ t: "00:01", html: `<button class="cal-item off" data-act="off-edit" data-d="${d}">😌 Day off</button>` });
       else if (Number(p.freeDay) === dow) items.push({ t: "00:01", html: `<div class="cal-item off static">😌 Free day</div>` });
@@ -1597,6 +1636,7 @@
       <div class="week-actions">
         <button class="btn small" data-act="add-open" data-mode="tutorial">🙋 Add a tutorial</button>
         <button class="btn small ghost" data-act="add-open" data-mode="busy">📅 Add something I'm busy with</button>
+        <button class="btn small ghost" data-act="add-open" data-mode="group">👥 Add a study group</button>
         <button class="btn small ghost" data-act="add-open" data-mode="dayoff">😌 Add a day off</button>
       </div>
 
@@ -1613,6 +1653,10 @@
       <section class="panel" style="margin-top:20px" aria-labelledby="study-h">
         <div class="panel-title"><h2 class="h3" id="study-h">📚 My study times</h2></div>
         ${studyTimeChoices()}
+        ${CFG.EXAM_DAY_STUDY ? `<div class="pref-toggles">
+          <label class="check-line"><input type="checkbox" data-act="toggle-pref" data-key="examAfternoons" ${p.examAfternoons !== false ? "checked" : ""}> <span><b>Study on exam-day afternoons</b><br><span class="small muted">You're done by ${D.clock("14:45")}. Study for your next exam from ${D.clock(CFG.EXAM_DAY_STUDY.start)}, while it's fresh.</span></span></label>
+          <label class="check-line"><input type="checkbox" data-act="toggle-pref" data-key="fullPractice" ${p.fullPractice ? "checked" : ""}> <span><b>Add one full-length practice exam</b><br><span class="small muted">A ${S.examMinutes()}-minute run-through on a weekend, for your shakiest class. It builds stamina for the real thing.</span></span></label>
+        </div>` : ""}
         <details class="more">
           <summary class="small">More options</summary>
           <div class="fields" style="margin-top:12px">
@@ -1621,7 +1665,7 @@
             <div class="field"><label for="we-s">Weekends from</label><input id="we-s" type="time" data-bind="prefs.weekendStart" data-plan="1" data-rerender="1" value="${p.weekendStart}"></div>
             <div class="field"><label for="we-e">until</label><input id="we-e" type="time" data-bind="prefs.weekendEnd" data-plan="1" data-rerender="1" value="${p.weekendEnd}"></div>
           </div>
-          <div class="field"><label>Session length</label><div class="seg">${[20, 25, 30, 45].map(v => `<button type="button" data-act="set" data-path="prefs.sessionLen" data-num="1" data-plan="1" data-v="${v}" aria-pressed="${Number(p.sessionLen) === v}">${v} min</button>`).join("")}</div></div>
+          <div class="field"><label>Session length</label><div class="seg">${(CFG.SESSION_LENGTHS || [20, 25, 30, 45]).map(v => `<button type="button" data-act="set" data-path="prefs.sessionLen" data-num="1" data-plan="1" data-v="${v}" aria-pressed="${Number(p.sessionLen) === v}">${v} min</button>`).join("")}</div></div>
           <div class="field"><label>Most sessions on a school day</label><div class="seg">${[1, 2, 3].map(v => `<button type="button" data-act="set" data-path="prefs.maxWeekday" data-num="1" data-plan="1" data-v="${v}" aria-pressed="${Number(p.maxWeekday) === v}">${v}</button>`).join("")}</div></div>
           <p class="small"><button class="linkish" data-act="list-all">See all my busy times and tutorials as a list</button></p>
         </details>
@@ -1630,7 +1674,7 @@
   }
 
   /* ---------- Adding and editing from the calendar ---------- */
-  const BUSY_PRESETS = [["⚽", "Practice"], ["🏀", "Game"], ["🎭", "Rehearsal"], ["🎵", "Lesson"], ["📖", "Tutoring"], ["🍽️", "Family time"], ["🩺", "Appointment"]];
+  const BUSY_PRESETS = [["💼", "Work shift"], ["🎯", "Club"], ["🚗", "Driving / commute"], ["🏟️", "Varsity game"], ["⚽", "Practice"], ["🏀", "Game"], ["🎭", "Rehearsal"], ["🎵", "Lesson"], ["📖", "Tutoring"], ["🍽️", "Family time"], ["🩺", "Appointment"]];
 
   function addModal(date, mode) {
     ui.addDate = date || "";
@@ -1643,8 +1687,9 @@
     if (!mode) {
       body = `<p class="muted">What do you want to add${when ? ` to <b>${when}</b>` : ""}?</p>
         <div class="save-options one-col">
-          <button class="dl" data-act="add-mode" data-mode="tutorial"><span class="e" aria-hidden="true">🙋</span><b>A tutorial</b><span>${(CFG.TUTORIAL_TIMES || []).length > 1 ? CFG.TUTORIAL_TIMES.map(t => `${D.clock(t.start)}`).join(" or ") : `${D.clock(CFG.TUTORIAL_START)} to ${D.clock(CFG.TUTORIAL_END)}`} with a teacher</span></button>
+          <button class="dl" data-act="add-mode" data-mode="tutorial"><span class="e" aria-hidden="true">🙋</span><b>A tutorial</b><span>${date && CFG.EXAM_TUTORIALS && CFG.EXAM_TUTORIALS.dates.includes(date) ? "Exam tutorials at 11:15 a.m. or 1:30 p.m." : (CFG.TUTORIAL_TIMES || []).length > 1 ? CFG.TUTORIAL_TIMES.map(t => `${D.clock(t.start)}`).join(" or ") : `${D.clock(CFG.TUTORIAL_START)} to ${D.clock(CFG.TUTORIAL_END)}`} with a teacher</span></button>
           <button class="dl" data-act="add-mode" data-mode="busy"><span class="e" aria-hidden="true">📅</span><b>Something I'm busy with</b><span>Practice, rehearsal, lesson, family plans</span></button>
+          <button class="dl" data-act="add-mode" data-mode="group"><span class="e" aria-hidden="true">👥</span><b>A study group</b><span>Studying with friends counts as a session</span></button>
           <button class="dl" data-act="add-mode" data-mode="dayoff"><span class="e" aria-hidden="true">😌</span><b>A day off from studying</b><span>Your sessions move to other days</span></button>
         </div>`;
     } else if (mode === "tutorial") {
@@ -1653,11 +1698,28 @@
           ${dateField}
           <div class="field"><label for="add-class">Which class?</label>
             <select id="add-class">${CFG.EXAMS.map(e => `<option value="${e.id}" ${ui.tutClass === e.id ? "selected" : ""}>${esc(S.className(e.id))}</option>`).join("")}</select></div>
-          ${(CFG.TUTORIAL_TIMES || []).length > 1 ? `<div class="field"><label>Which tutorial time?</label><div class="seg">${CFG.TUTORIAL_TIMES.map((t, i) => `<button type="button" data-act="tut-time" data-v="${t.id}" aria-pressed="${(ui.tutTime || CFG.TUTORIAL_TIMES[CFG.TUTORIAL_TIMES.length - 1].id) === t.id}">${esc(t.label)}: ${D.clock(t.start)} to ${D.clock(t.end)}</button>`).join("")}</div></div>`
-            : `<p class="small muted">${D.clock(CFG.TUTORIAL_START)} to ${D.clock(CFG.TUTORIAL_END)}${when ? `, ${when}` : ""}.</p>`}
+          <div class="field" id="tut-times">${tutorialTimeButtons(date)}</div>
           <p class="small muted">Your shakiest topics will show as “Ask about.”</p>
           <button class="btn" type="submit">Add tutorial</button>
         </form>`;
+    } else if (mode === "group") {
+      const topicOpts = id => [`<option value="">The whole study guide</option>`].concat((st().classes[id].topics || []).map(t => `<option value="${t.id}">${esc(t.text)}</option>`)).join("");
+      const first = CFG.EXAMS.filter(e => e.date > today)[0] || CFG.EXAMS[0];
+      body = `
+        <form data-addform="group">
+          ${dateField}
+          <div class="field"><label for="grp-class">Which class?</label>
+            <select id="grp-class">${CFG.EXAMS.filter(e => e.date > today).map(e => `<option value="${e.id}">${esc(S.className(e.id))}</option>`).join("")}</select></div>
+          <div class="field"><label for="grp-topic">What will you study?</label><select id="grp-topic">${first ? topicOpts(first.id) : ""}</select></div>
+          <div class="field"><label for="grp-friends">Who's coming? <span class="muted">(optional)</span></label><input id="grp-friends" type="text" maxlength="60" placeholder="Ana and Leo"></div>
+          <div class="fields">
+            <div class="field"><label for="grp-start">Starts</label><input id="grp-start" type="time" value="16:00" required></div>
+            <div class="field"><label for="grp-end">Ends</label><input id="grp-end" type="time" value="17:00" required></div>
+          </div>
+          <p class="xs muted">It counts as a study session for that topic, and your plan works around it.</p>
+          <button class="btn" type="submit">Add study group</button>
+        </form>`;
+      ui.groupTopicOpts = topicOpts;
     } else if (mode === "busy") {
       body = `
         <form data-addform="busy">
@@ -1670,7 +1732,8 @@
             </div>
           </div>
           <div id="add-days" ${ui.addRepeat === "once" ? "hidden" : ""}>
-            <fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend class="small" style="font-weight:600;margin-bottom:4px">Which days? <span class="muted" style="font-weight:500">Tap a quick choice or pick days</span></legend>${dayPicker(date ? [D.dow(date)] : [])}</fieldset>
+            <fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend class="small" style="font-weight:600;margin-bottom:4px">Which days? <span class="muted" style="font-weight:500">Tap a quick choice or pick days</span></legend>${dayPicker(date ? [D.dow(date)] : [])}
+              <label class="check-line small" style="margin-top:8px"><input type="checkbox" id="add-biweekly"> Every other week${date ? `, starting ${D.pretty(date, false)}` : ", starting this week"} (like a rotating shift)</label></fieldset>
           </div>
           ${!date ? `<div class="field" id="add-once-date" ${ui.addRepeat === "once" ? "" : "hidden"}><label for="add-date">Which day?</label><input id="add-date" type="date" min="${today}" max="${lastExam}"></div>` : ""}
           <div class="fields">
@@ -1684,21 +1747,38 @@
         <p>No studying ${when ? `on <b>${when}</b>` : "that day"}. Your sessions will move to other days.</p>
         <button class="btn" type="submit">Add day off</button></form>`;
     }
-    openModal(`<div class="modal-body"><h3>${mode === "tutorial" ? "🙋 Add a tutorial" : mode === "busy" ? "📅 Add something I'm busy with" : mode === "dayoff" ? "😌 Add a day off" : `Add to ${when || "my schedule"}`}</h3>${body}</div>
+    openModal(`<div class="modal-body"><h3>${mode === "tutorial" ? "🙋 Add a tutorial" : mode === "group" ? "👥 Add a study group" : mode === "busy" ? "📅 Add something I'm busy with" : mode === "dayoff" ? "😌 Add a day off" : `Add to ${when || "my schedule"}`}</h3>${body}</div>
       <div class="modal-foot">${mode && !ui.addFixedMode ? `<button class="btn ghost" data-act="add-mode" data-mode="">Back</button>` : ""}<button class="btn ghost" data-act="modal-close">Cancel</button></div>`);
     const f = $("#modal form");
     if (f) f.addEventListener("submit", ev => { ev.preventDefault(); submitAdd(f.dataset.addform); });
+    const gc = $("#grp-class"), gt = $("#grp-topic");
+    if (gc && gt) gc.addEventListener("change", () => { gt.innerHTML = ui.groupTopicOpts(gc.value); });
+    const dateIn = $("#add-date"), timesBox = $("#tut-times");
+    if (dateIn && timesBox) dateIn.addEventListener("change", () => { timesBox.innerHTML = tutorialTimeButtons(dateIn.value); });
   }
 
   function submitAdd(kind) {
     const s = st();
     const date = ui.addDate || ($("#add-date") || {}).value;
     const repeating = kind === "busy" && ui.addRepeat !== "once";
+    if (kind === "group" && !date) { toast("Pick a day."); return; }
     if (!date && !repeating) { toast("Pick a day."); return; }
+    if (kind === "group") {
+      const classId = $("#grp-class").value, topicId = $("#grp-topic").value, start = $("#grp-start").value, end = $("#grp-end").value;
+      if (end <= start) { toast("The end time needs to be after the start time."); return; }
+      const t = (s.classes[classId].topics || []).find(x => x.id === topicId);
+      s.groups = (s.groups || []).concat([{ id: uid(), classId, topicId, topicText: t ? t.text : "", friends: $("#grp-friends").value.trim(), date, start, end }]);
+      toast(`Added: ${S.className(classId)} study group, ${D.pretty(date)}`);
+      closeModal();
+      save({ planInputs: true });
+      render();
+      return;
+    }
     if (kind === "tutorial") {
       if (D.isWeekend(date)) { toast("Tutorials are on school days. Pick a weekday."); return; }
-      const times = CFG.TUTORIAL_TIMES || [{ id: "default", start: CFG.TUTORIAL_START, end: CFG.TUTORIAL_END }];
-      const tt = times.find(t => t.id === ui.tutTime) || times[times.length - 1];
+      if (CFG.CONFLICT_DATE === date && !(CFG.EXAM_TUTORIALS && CFG.EXAM_TUTORIALS.dates.includes(date))) { toast("There are no tutorials that day. It's a noon dismissal."); return; }
+      const times = tutorialTimesFor(date);
+      const tt = times.find(t => t.id === ui.tutTime) || times[0];
       if ((s.tutorials || []).some(t => t.date === date && t.start === tt.start)) { toast("You already have a tutorial at that time."); return; }
       const classId = $("#add-class").value;
       s.tutorials.push({ id: uid(), classId, date, start: tt.start, end: tt.end, done: false });
@@ -1711,7 +1791,8 @@
       if (repeating) {
         const days = $$("#modal input[name=day]:checked").map(i => Number(i.value));
         if (!days.length) { toast("Pick at least one day."); return; }
-        s.busy.push({ id: uid(), label, type: "weekly", days, start, end });
+        const bi = $("#add-biweekly") && $("#add-biweekly").checked;
+        s.busy.push(Object.assign({ id: uid(), label, type: "weekly", days, start, end }, bi ? { biweekly: true, anchor: ui.addDate || D.today() } : {}));
         toast(`Added ${label}: every ${days.map(d => D.daysShort[d]).join(", ")}. Your plan is updating around it.`);
       } else {
         s.busy.push({ id: uid(), label, type: "once", date, start, end });
@@ -1725,6 +1806,20 @@
     closeModal();
     save({ planInputs: true });
     render();
+  }
+
+  // Which tutorial times a day offers: exam tutorials on exam days, regular times otherwise.
+  function tutorialTimesFor(date) {
+    const et = CFG.EXAM_TUTORIALS;
+    if (et && date && et.dates.includes(date)) return et.times;
+    return CFG.TUTORIAL_TIMES || [{ id: "default", label: "Tutorial", start: CFG.TUTORIAL_START, end: CFG.TUTORIAL_END }];
+  }
+  function tutorialTimeButtons(date) {
+    const times = tutorialTimesFor(date);
+    if (!times.some(t => t.id === ui.tutTime)) ui.tutTime = times[0].id;
+    const exam = CFG.EXAM_TUTORIALS && date && CFG.EXAM_TUTORIALS.dates.includes(date);
+    return `<label>${exam ? "Which exam tutorial?" : "Which tutorial time?"}</label><div class="seg">${times.map(t => `<button type="button" data-act="tut-time" data-v="${t.id}" aria-pressed="${ui.tutTime === t.id}">${esc(t.label)}: ${D.clock(t.start)} to ${D.clock(t.end)}</button>`).join("")}</div>
+      ${exam ? `<p class="xs muted" style="margin:6px 0 0">Exam day: tutorials run after the exam, with lunch from 12:30 to 1:30 p.m.</p>` : ""}`;
   }
 
   function tutorialEdit(id) {
@@ -1746,7 +1841,7 @@
   function busyEdit(id) {
     const b = st().busy.find(x => x.id === id);
     if (!b) return;
-    const when = b.type === "weekly" ? `Every ${(b.days || []).map(d => D.days[d]).join(", ")}` : D.pretty(b.date);
+    const when = b.type === "weekly" ? `Every ${b.biweekly ? "other " : ""}${(b.days || []).map(d => D.days[d]).join(", ")}` : D.pretty(b.date);
     openModal(`<div class="modal-body"><h3>📅 ${esc(b.label || "Busy")}</h3>
       <p>${when}, ${D.clock(b.start)} to ${D.clock(b.end)}</p>
       <p class="small muted">Your study plan works around this. To change the time, remove it and add it again.</p></div>
@@ -1755,7 +1850,7 @@
 
   function listAll() {
     const s = st();
-    const busy = s.busy.map(b => `<li class="busy-item"><span class="grow"><b>${esc(b.label || "Busy")}</b><br><span class="when">${b.type === "weekly" ? `Every ${(b.days || []).map(d => D.daysShort[d]).join(", ")}` : D.pretty(b.date)}, ${D.clock(b.start)} to ${D.clock(b.end)}</span></span><button class="icon-btn" data-act="busy-del" data-id="${b.id}" aria-label="Remove ${esc(b.label)}">🗑️</button></li>`).join("");
+    const busy = s.busy.map(b => `<li class="busy-item"><span class="grow"><b>${esc(b.label || "Busy")}</b><br><span class="when">${b.type === "weekly" ? `Every ${b.biweekly ? "other " : ""}${(b.days || []).map(d => D.daysShort[d]).join(", ")}` : D.pretty(b.date)}, ${D.clock(b.start)} to ${D.clock(b.end)}</span></span><button class="icon-btn" data-act="busy-del" data-id="${b.id}" aria-label="Remove ${esc(b.label)}">🗑️</button></li>`).join("");
     const tuts = (s.tutorials || []).slice().sort((a, b) => a.date.localeCompare(b.date)).map(t => `<li class="busy-item"><span class="grow"><b>${esc(S.className(t.classId))} tutorial</b><br><span class="when">${D.pretty(t.date)}${t.done ? ", went ✓" : ""}</span></span><button class="icon-btn" data-act="tut-del" data-id="${t.id}" aria-label="Remove tutorial">🗑️</button></li>`).join("");
     const offs = (s.prefs.offDates || []).slice().sort().map(d => `<li class="busy-item"><span class="grow"><b>Day off</b><br><span class="when">${D.pretty(d)}</span></span><button class="icon-btn" data-act="off-del" data-d="${d}" aria-label="Remove day off">🗑️</button></li>`).join("");
     openModal(`<div class="modal-body"><h3>Everything on my schedule</h3>
@@ -1810,6 +1905,10 @@
     { q: "Undo something", a: "Right after you change something, tap “Undo” in the message at the bottom of the screen.", btn: null },
     { q: "Make the text bigger or hear it read aloud", a: "Tap “Aa” at the top for bigger text, an easier font, or high contrast. Tap 🔊 next to any instruction to hear it.", btn: "Open text settings", act: "display" },
     { q: "Use my plan on another device", a: "Save a backup file here, then load it on the other device.", btn: "Save a backup file", act: "backup-save", btn2: "Load a backup", act2: "backup-load" },
+    { q: "Move an exam to the conflict day", a: `On My classes, open the class and check “My exam is on the conflict day.” Your plan moves that exam to ${D.pretty(CFG.CONFLICT_DATE || "2026-12-18")}.`, btn: "Open My classes", href: "#classes" },
+    { q: "Add an exam tutorial", a: "On an exam day, tap “+ Add” on My Weekly Schedule (or “Add an exam tutorial” on Today). Pick Exam Tutorial 1 (11:15 a.m.) or Exam Tutorial 2 (1:30 p.m.).", btn: "Open my schedule", href: "#week" },
+    { q: "Add a study group", a: "On My Weekly Schedule, tap “Add a study group.” Pick the class, topic, and time. It counts as a study session.", btn: "Open my schedule", href: "#week" },
+    { q: "Use my mistake log", a: "After a session, type what you got wrong. Or add it on My classes. Your next session and practice exam start by redoing it.", btn: "Open My classes", href: "#classes" },
     { q: "Start over", a: "Tap “Start over” at the top. You can redo setup or erase everything.", btn: "Start over", act: "start-over" },
     { q: "I'm feeling overwhelmed", a: "That's normal before exams. Try breathing, extra breaks, or talking to someone.", btn: "Get help now", act: "overwhelmed" }
   ];
@@ -1826,7 +1925,7 @@
     const s = st();
     const topics = CFG.EXAMS.map(e => ({ e, list: askTopics(e.id).slice(0, 3) })).filter(x => x.list.length);
     return `
-      <p class="lead">${esc(T.intro)} They're ${D.clock(CFG.TUTORIAL_START)} to ${D.clock(CFG.TUTORIAL_END)}</p>
+      <p class="lead">${esc(T.intro)} ${(CFG.TUTORIAL_TIMES || []).length > 1 ? `Regular tutorials are ${CFG.TUTORIAL_TIMES.map(t => `${D.clock(t.start)} to ${D.clock(t.end)}`).join(" or ")} on school days.` : `They're ${D.clock(CFG.TUTORIAL_START)} to ${D.clock(CFG.TUTORIAL_END)}.`}${CFG.EXAM_TUTORIALS ? ` On exam days, exam tutorials run after each exam: ${CFG.EXAM_TUTORIALS.times.map(t => `${D.clock(t.start)} to ${D.clock(t.end)}`).join(" and ")}, with lunch from 12:30 to 1:30 p.m.` : ""}</p>
       <div class="phases">${T.phases.map(ph => `<section class="panel phase"><h2 class="h3"><span aria-hidden="true">${ph.emoji}</span> ${esc(ph.title)}</h2><ul>${ph.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></section>`).join("")}</div>
       <div class="grid two" style="margin-top:20px;align-items:start">
         <section class="panel"><h3>Topics to ask about</h3>
@@ -1857,7 +1956,7 @@
         <div class="field"><label>Do you get extended time on tests?</label>
           <div class="seg">${opts.map(([v, l]) => `<button type="button" data-act="set" data-path="accom.extended" data-plan="1" data-v="${v}" aria-pressed="${a.extended === v}">${l}</button>`).join("")}</div></div>
         ${a.extended === "custom" ? `<div class="field"><label for="cm">Minutes per exam</label><input id="cm" type="number" min="${base}" max="300" data-bind="accom.customMinutes" data-plan="1" data-rerender="1" value="${esc(a.customMinutes)}" style="max-width:140px"></div>` : ""}
-        <p class="xs muted">Not sure? Ask your advisor.</p>
+        <p class="xs muted">Not sure? Ask that subject's teacher. They have a copy of your accommodations form.</p>
         <div class="bignum">${total} minutes</div>
         <h2 class="h4" style="margin-top:14px">Your pacing plan</h2>
         <div class="pace" role="img" aria-label="Look over ${preview} minutes, answer ${answer} minutes, check ${check} minutes">
@@ -2275,6 +2374,31 @@
       case "erase-all": eraseAll(); break;
 
       case "undo": { const f = undoFn; undoFn = null; if (f) f(); break; }
+      case "mistake-fix": {
+        const c = s.classes[el.dataset.class];
+        const m = (c.mistakes || []).find(x => x.id === el.dataset.id);
+        if (m) undoable("Nice. Marked as got it.", () => { m.fixed = true; save({ planInputs: true }); });
+        render(); break;
+      }
+      case "toggle-pref": {
+        s.prefs[el.dataset.key] = el.checked;
+        save({ planInputs: true });
+        toast(el.dataset.key === "fullPractice" ? (el.checked ? "Full-length practice exam added to your plan." : "Full-length practice exam removed.") : (el.checked ? "Exam-day afternoons are on." : "Exam-day afternoons are off."));
+        break;
+      }
+      case "group-del": {
+        const gid = el.dataset.id;
+        closeModal();
+        undoable("Study group removed.", () => { s.groups = (s.groups || []).filter(g => g.id !== gid); s.plan.sessions = s.plan.sessions.filter(x => x.groupId !== gid); save({ planInputs: true }); });
+        render(); break;
+      }
+      case "toggle-conflict": {
+        const c = s.classes[el.dataset.class];
+        c.conflict = el.checked;
+        save({ planInputs: true });
+        toast(c.conflict ? `${S.className(el.dataset.class)} moved to ${D.pretty(CFG.CONFLICT_DATE)}. Your plan is updating.` : `${S.className(el.dataset.class)} is back on its regular exam day.`);
+        rerenderKeepFocus(el); break;
+      }
       case "toggle-skip": {
         const c = s.classes[el.dataset.class];
         if (el.tagName === "INPUT") c.skip = !el.checked; else c.skip = !c.skip;
@@ -2330,7 +2454,7 @@
       case "help-go": closeModal(); location.hash = el.dataset.href; break;
       case "focus": openFocus(el.dataset.id); break;
       case "week-nav": ui.weekOffset = (ui.weekOffset || 0) + Number(el.dataset.dir); rerenderKeepFocus(el); break;
-      case "add-open": ui.addFixedMode = !!el.dataset.mode; ui.addRepeat = "weekly"; addModal(el.dataset.d || "", el.dataset.mode || ""); break;
+      case "add-open": ui.addFixedMode = !!el.dataset.mode; ui.addRepeat = "weekly"; if (el.dataset.class) ui.tutClass = el.dataset.class; addModal(el.dataset.d || "", el.dataset.mode || ""); break;
       case "add-mode": addModal(ui.addDate, el.dataset.mode); break;
       case "tut-time": ui.tutTime = el.dataset.v; $$('#modal [data-act="tut-time"]').forEach(b => b.setAttribute("aria-pressed", String(b === el))); break;
       case "add-preset": { const i = $("#add-label"); if (i) { i.value = el.dataset.label; i.focus(); } break; }
@@ -2394,7 +2518,7 @@
         focus.paused = !focus.paused;
         if (!focus.paused) focus.end = Date.now() + focus.left * 1000;
         renderFocus(); break;
-      case "focus-feel": focus.picked = Number(el.dataset.v); renderFocus(); { const b = $(`#focus [data-act="focus-feel"][data-v="${el.dataset.v}"]`); if (b) b.focus(); } break;
+      case "focus-feel": focus.mistake = ($("#focus-mistake") || {}).value || ""; focus.picked = Number(el.dataset.v); renderFocus(); { const b = $(`#focus [data-act="focus-feel"][data-v="${el.dataset.v}"]`); if (b) b.focus(); } break;
       case "focus-stuck": { const x = s.plan.sessions.find(y => y.id === focus.id); if (x) addStuck(x); focus.stuck = true; renderFocus(); break; }
       case "focus-save": saveCheckin(); break;
       case "focus-tutorial": e.preventDefault(); ui.tutClass = el.dataset.class; saveCheckinIfNeeded(); closeFocus(); location.hash = "#week"; setTimeout(() => { ui.addFixedMode = true; addModal("", "tutorial"); }, 50); break;
@@ -2507,6 +2631,18 @@
       const again = $(`#add-${f.dataset.addtopic}`);
       if (again) again.focus();
     }
+    if (f.dataset.mistakeform !== undefined) {
+      e.preventDefault();
+      const id = f.dataset.mistakeform, i = $(`#mk-${id}`);
+      const text = (i.value || "").trim();
+      if (!text) return;
+      const c = st().classes[id];
+      c.mistakes = (c.mistakes || []).concat([{ id: uid(), date: D.today(), topic: "", text }]);
+      save({ planInputs: true });
+      render();
+      toast("Added to your mistake log.");
+      return;
+    }
     if (f.dataset.busyform !== undefined) {
       e.preventDefault();
       const label = $("#b-label").value.trim();
@@ -2516,6 +2652,7 @@
       if (ui.busyType === "weekly") {
         item.days = $$("input[name=day]:checked", f).map(i => Number(i.value));
         if (!item.days.length) { toast("Pick at least one day."); return; }
+        if ($("#b-biweekly") && $("#b-biweekly").checked) { item.biweekly = true; item.anchor = D.today(); }
       } else item.date = $("#b-date").value;
       st().busy.push(item);
       ui.busyLabel = ""; ui.busyOpen = false;

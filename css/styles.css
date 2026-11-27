@@ -982,3 +982,23 @@ main:focus, main:focus-visible { outline: none; }
 .pending-other { background: var(--tint); border-left: 6px solid var(--c); border-radius: var(--r-sm); padding: 10px 12px; margin-bottom: 12px; }
 /* Countdown with up to 7 classes */
 .gates { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+
+/* Exam tutorials and conflict day (Upper School) */
+.exam-tuts { margin-top: 12px; background: #fff; border: 2px dashed var(--c); border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-sm); display: grid; gap: 8px; justify-items: start; }
+.conflict-line { margin: 4px 0 10px; }
+.wiz-class.upper.off { opacity: 1; background: #f3f4f5; }
+.wiz-class.upper.off .wc-name .muted { color: #4b5d6e; }
+
+/* Upper School: review days, mistake log, study preferences */
+.cal-review { background: #fff4c9; border: 2px dashed #b8860b; border-radius: 6px; padding: 5px 6px; font-size: .78rem; font-weight: 800; color: var(--ink); }
+.review-pill { display: flex; gap: 10px; align-items: flex-start; background: #fff8e1; border: 2px dashed #b8860b; border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-sm); }
+.review-card { --c: #8a6400; --tint: #fff8e1; }
+.pref-toggles { display: grid; gap: 12px; margin: 16px 0 6px; }
+.pref-toggles .check-line { align-items: flex-start; }
+.pref-toggles .check-line input { margin-top: 3px; }
+.mistake-log { background: var(--mist); border-radius: var(--r-sm); padding: 8px 12px; margin: 0 0 12px; }
+.mistakes { list-style: none; padding: 0; margin: 6px 0 8px; display: grid; gap: 6px; }
+.mistakes li { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #fff; border-radius: var(--r-sm); padding: 6px 10px; font-size: var(--fs-sm); }
+.mistake-add { display: flex; gap: 8px; }
+.mistake-add input { flex: 1; min-width: 0; }
+.card-extras { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
