@@ -12,21 +12,23 @@ This is a separate copy of the Middle School site. It works the same way, with t
 | Classes | Class levels (like "English 8 HP") with preloaded study guides | General classes: English, Science, Social Studies, Math, World Language, plus up to 2 **Other** classes the student names |
 | Study guides | Loaded by staff on the manager page | Each student uploads their own (PDF, Word, photo, or pasted text) |
 | Classes not taken | n/a | Students uncheck **I have this exam** for any class they don't take |
-| Tutorials | 3:15–3:40 p.m. | Two times: **morning 10:40–11:10 a.m.** and **afternoon 3:15–3:40 p.m.** |
+| Tutorials | 3:15–3:40 p.m. | Two times: **morning 10:40–11:10 a.m.** and **afternoon 3:15–3:40 p.m.** On exam days: **Exam Tutorial 1 (11:15 a.m.–12:30 p.m.)** and **Exam Tutorial 2 (1:30–2:45 p.m.)** |
+| Exams | 70 minutes | **2 hours** (8:45–10:45 a.m.), including **Computer Science** and **conflict exams on Fri., Dec. 18** |
 | MindPrint | Yes | No |
 
 ## What students do
 
 - **Setup (about 5 minutes):** five short screens.
   1. Name and grade
-  2. For each class: **I have this exam** (on or off), letter grade, and a 😵 to 😎 face. **+ Add another class** adds up to 2 Other classes, each with its own name and exam date (for example, "AP Psychology" on Dec. 10).
+  2. For each class: **I have this exam** (on or off; Computer Science starts off), letter grade, and a 😵 to 😎 face. **+ Add another class** adds up to 2 Other classes, each with its own name and exam date (for example, "AP Psychology" on Dec. 10).
   3. What's already on their calendar (practices, rehearsals, jobs), with quick day buttons like **Mon & Wed** or **Every weekday**
   4. When they like to study
   5. Extended time (optional)
 - **My classes:** upload each class's study guide. The reader finds the topics, and students rate each one. They can also turn classes on or off, add an Other class, or change an Other class's name or exam date.
 - **Today:** that day's sessions. Tap **▶ Start** for a timer, numbered steps, and a check-in ("How does this topic feel now?") that adjusts the plan. Also: **Add a session today**, **Feeling overwhelmed?**, and one-tap tutorial suggestions.
 - **My Study Plan:** every session, starting with the next 7 days. Tap any session for details, **Start**, **Move it**, or **Mark done**. Missed sessions can be done now, moved, or **fit into the next session** for that class.
-- **My Weekly Schedule:** a 7-day calendar starting today. **+ Add** on any day adds a tutorial (morning or afternoon), something they're busy with, or a day off.
+- **My Weekly Schedule:** a 7-day calendar starting today. **+ Add** on any day adds a tutorial (morning or afternoon; exam tutorials on exam days), something they're busy with, or a day off.
+- **Extended time:** students who aren't sure what they get are told to ask that subject's teacher, who has a copy of their accommodations form.
 - **Print my plan**, **Add to my calendar** (Google, or the iPad's Calendar app), **Print my exam week page**, **Share with a parent or advisor**, and a **backup file** to move a plan to another device.
 - **Short on time mode:** when an exam is close or topics don't all fit, the plan combines smaller topics into focus reviews and shows one calm note with **Add more study time**.
 - **Help** (top of every page), **Aa** text and display settings, read-aloud, and **Start over**.
@@ -54,9 +56,11 @@ Students who sign in get a Drive folder named **Exam Prep (Upper School) - Fall 
 
 ## 3. Settings you can change (`js/config.js`)
 
-- `EXAMS`: the five main classes, with exam dates (`YYYY-MM-DD`), colors, and icons. Currently: English Dec. 11, Science Dec. 14, Social Studies Dec. 15, Math Dec. 16, World Language Dec. 17.
+- `EXAMS`: the main classes, with exam dates (`YYYY-MM-DD`), colors, and icons. Currently: English Dec. 11, Science Dec. 14, Social Studies Dec. 15, Math Dec. 16, World Language Dec. 17, and Computer Science Dec. 18. Computer Science has `defaultOff: true`, so it starts unchecked in setup.
+- `CONFLICT_DATE`: the conflict exam day (Dec. 18). On My classes, each class has **My exam is on the conflict day**, which moves that exam to this date.
+- `EXAM_TUTORIALS`: the exam days with tutorials after the exam (Dec. 11 and Dec. 14–17) and their times. On those days, adding a tutorial offers Exam Tutorial 1 or 2 instead of the regular times, and the exam-morning screen on Today shows them with an **Add an exam tutorial** button. Dec. 18 has no tutorials (noon dismissal).
 - `OTHER_SLOTS`: how many Other classes a student can add (currently 2). `OTHER_STYLES` sets their colors and icons.
-- `EXAM_MINUTES`: standard exam length (currently 70). Extended time is figured from this.
+- `EXAM_MINUTES`: standard exam length (currently 120, from the daily planner's 8:45–10:45 exam block). Extended time is figured from this: time and a half is 180 minutes, double time 240.
 - `TUTORIAL_TIMES`: the tutorial times students choose from (morning 10:40–11:10 a.m., afternoon 3:15–3:40 p.m.). `TUTORIAL_START` / `TUTORIAL_END` is the time used for one-tap tutorial suggestions.
 - `GRADE_LEVELS`: the grades shown in setup (9–12).
 - `GRADES`: the letter grade scale. Students only pick letters, and percentages are never shown.
