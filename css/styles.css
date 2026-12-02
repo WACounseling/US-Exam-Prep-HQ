@@ -316,13 +316,16 @@ textarea { min-height: 110px; resize: vertical; }
 .checklist input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--red); flex: none; }
 
 .myths { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.flip { perspective: 900px; border: 0; padding: 0; background: none; cursor: pointer; min-height: 190px; text-align: left; }
-.flip-inner { position: relative; width: 100%; height: 100%; min-height: 190px; transition: transform .5s; transform-style: preserve-3d; }
+/* The card parts are <span>s (valid inside a <button>), so they must be made block-level.
+   Both faces sit in the same grid cell, so the card grows to fit the longer side. */
+.flip { display: block; width: 100%; perspective: 900px; border: 0; padding: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.flip-inner { display: grid; width: 100%; min-height: 190px; transition: transform .5s; transform-style: preserve-3d; }
 .flip[aria-pressed="true"] .flip-inner { transform: rotateY(180deg); }
-.face { position: absolute; inset: 0; border-radius: var(--r-md); padding: 18px; backface-visibility: hidden; display: flex; flex-direction: column; justify-content: space-between; }
+.face { grid-area: 1 / 1; min-height: 190px; border-radius: var(--r-md); padding: 18px; -webkit-backface-visibility: hidden; backface-visibility: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
 .face.front { background: var(--navy); color: var(--white); }
 .face.front small { color: var(--yellow); font-weight: 700; }
-.face.back { background: var(--white); border: 2px solid var(--navy); transform: rotateY(180deg); }
+/* display/margin/weight undo the ".back" link style (the "← All tips" link uses the same class name). */
+.face.back { display: flex; margin: 0; font-weight: 500; justify-content: flex-start; background: var(--white); border: 2px solid var(--navy); transform: rotateY(180deg); }
 .face.back .verdict { font-weight: 800; font-size: 1.3rem; }
 .verdict.myth { color: var(--red); }
 .verdict.fact { color: #2f7d52; }
@@ -962,43 +965,3 @@ main:focus, main:focus-visible { outline: none; }
 .steps-more > summary::before { content: "▸ "; }
 .steps-more[open] > summary::before { content: "▾ "; }
 .add-today-note { margin-top: 14px; text-align: center; }
-
-/* ======================================================================
-   UPPER SCHOOL: class toggles and "Other" classes
-   ====================================================================== */
-.wiz-class.upper { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name toggle" "other other" "grade conf"; }
-.wiz-class.upper .wc-toggle { grid-area: toggle; justify-self: end; display: flex; gap: 8px; align-items: center; font-weight: 700; }
-.wiz-class.upper .wc-toggle input { width: 22px; height: 22px; accent-color: var(--c); }
-.wiz-class.upper .wc-other { grid-area: other; }
-.wiz-class.upper .wc-grade { grid-area: grade; max-width: 120px; }
-.wiz-class.upper .conf { grid-area: conf; justify-content: flex-end; }
-.wiz-class.upper.off { opacity: .75; grid-template-areas: "name toggle"; }
-.wiz-class.upper.off .wc-name b { text-decoration: line-through; }
-@media (max-width: 600px) { .wiz-class.upper { grid-template-areas: "name toggle" "other other" "grade grade" "conf conf"; } .wiz-class.upper .conf { justify-content: flex-start; } }
-.other-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; }
-.other-fields .field { margin: 0; }
-.other-fields.compact label { font-size: var(--fs-sm); }
-@media (max-width: 600px) { .other-fields { grid-template-columns: 1fr; } }
-.pending-other { background: var(--tint); border-left: 6px solid var(--c); border-radius: var(--r-sm); padding: 10px 12px; margin-bottom: 12px; }
-/* Countdown with up to 7 classes */
-.gates { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
-
-/* Exam tutorials and conflict day (Upper School) */
-.exam-tuts { margin-top: 12px; background: #fff; border: 2px dashed var(--c); border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-sm); display: grid; gap: 8px; justify-items: start; }
-.conflict-line { margin: 4px 0 10px; }
-.wiz-class.upper.off { opacity: 1; background: #f3f4f5; }
-.wiz-class.upper.off .wc-name .muted { color: #4b5d6e; }
-
-/* Upper School: review days, mistake log, study preferences */
-.cal-review { background: #fff4c9; border: 2px dashed #b8860b; border-radius: 6px; padding: 5px 6px; font-size: .78rem; font-weight: 800; color: var(--ink); }
-.review-pill { display: flex; gap: 10px; align-items: flex-start; background: #fff8e1; border: 2px dashed #b8860b; border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-sm); }
-.review-card { --c: #8a6400; --tint: #fff8e1; }
-.pref-toggles { display: grid; gap: 12px; margin: 16px 0 6px; }
-.pref-toggles .check-line { align-items: flex-start; }
-.pref-toggles .check-line input { margin-top: 3px; }
-.mistake-log { background: var(--mist); border-radius: var(--r-sm); padding: 8px 12px; margin: 0 0 12px; }
-.mistakes { list-style: none; padding: 0; margin: 6px 0 8px; display: grid; gap: 6px; }
-.mistakes li { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #fff; border-radius: var(--r-sm); padding: 6px 10px; font-size: var(--fs-sm); }
-.mistake-add { display: flex; gap: 8px; }
-.mistake-add input { flex: 1; min-width: 0; }
-.card-extras { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
