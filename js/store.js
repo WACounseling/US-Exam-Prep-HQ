@@ -5,7 +5,8 @@
   const CFG = window.PREP_CONFIG;
   // Demo mode (add ?demo to the address): a made-up student, stored separately, never synced.
   const DEMO = typeof location !== "undefined" && new URLSearchParams(location.search).has("demo");
-  const LS_KEY = DEMO ? "examPrepHQ.demo" : "examPrepHQ.v1";
+  const PREFIX = CFG.STORAGE_PREFIX || "examPrepHQ";
+  const LS_KEY = DEMO ? `${PREFIX}.demo` : (PREFIX === "examPrepHQ" ? "examPrepHQ.v1" : `${PREFIX}.v1`);
 
   /* ---------- Date helpers (all dates are local YYYY-MM-DD strings) ---------- */
   const D = {
@@ -40,16 +41,23 @@
 
   const uid = () => Math.random().toString(36).slice(2, 10);
 
+  // The main classes come from config; "Other" classes are added by each student.
+  const BASE_EXAMS = CFG.EXAMS.slice();
+  const OTHER_IDS = Array.from({ length: CFG.OTHER_SLOTS || 0 }, (_, i) => `other${i + 1}`);
+
   function freshState() {
     const classes = {};
-    CFG.EXAMS.forEach(e => {
-      classes[e.id] = { course: "", guideFrom: "", period: "", grade: "", confidence: 3, topics: [], guides: [], nickname: "", questions: "" };
+    BASE_EXAMS.forEach(e => {
+      classes[e.id] = { course: "", guideFrom: "", period: "", grade: "", confidence: 3, topics: [], guides: [], nickname: "", questions: "", skip: !!e.defaultOff, conflict: false };
+    });
+    OTHER_IDS.forEach(id => {
+      classes[id] = { course: "", guideFrom: "", period: "", grade: "", confidence: 3, topics: [], guides: [], nickname: "", questions: "", enabled: false, name: "", examDate: "" };
     });
     return {
       version: 1,
       updatedAt: 0,
       onboarded: false,
-      profile: { name: "", gradeLevel: "7", langChoice: "World Language", langName: "" },
+      profile: { name: "", gradeLevel: (CFG.GRADE_LEVELS || ["7"])[0], langChoice: "World Language", langName: "" },
       classes,
       busy: [],
       tutorials: [],          // { id, classId, date, start, end, done }
@@ -61,6 +69,8 @@
         sessionLen: 30,
         maxWeekday: 2, maxWeekend: 3,
         freeDay: 6,           // keep Saturday free by default (-1 = none)
+        examAfternoons: true, // study for the next exam on exam-day afternoons
+        fullPractice: false,  // one full-length practice exam on a weekend
         offDates: []
       },
       // MindPrint profile, matching the report: skills in each category, strongest first.
@@ -106,6 +116,22 @@
     return freshState();
   }
 
+  // Active exams: main classes the student takes, plus their named "Other" classes with a date.
+  function syncExams(state) {
+    const st = state || Store.state;
+    // A class moved to the conflict day uses that date instead.
+    const active = BASE_EXAMS.filter(e => !(st.classes[e.id] && st.classes[e.id].skip))
+      .map(e => (st.classes[e.id] && st.classes[e.id].conflict && CFG.CONFLICT_DATE) ? Object.assign({}, e, { date: CFG.CONFLICT_DATE, conflict: true }) : e);
+    OTHER_IDS.forEach((id, i) => {
+      const c = st.classes[id];
+      if (c && c.enabled && c.name && c.examDate) {
+        const style = (CFG.OTHER_STYLES || [])[i] || { color: "#4c3b8f", tint: "#ece8f7", icon: "⭐" };
+        active.push({ id, name: c.name, short: c.name, date: c.examDate, color: style.color, tint: style.tint, icon: style.icon, other: true });
+      }
+    });
+    CFG.EXAMS = active.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   const listeners = [];
   let saveTimer = null;
 
@@ -116,7 +142,21 @@
     freshState,
     merge,
     onSave(fn) { listeners.push(fn); },
+    baseExams: BASE_EXAMS,
+    otherIds: OTHER_IDS,
+    syncExams,
+    // Every class slot (for setup and My classes), including skipped and unused "Other" ones.
+    allSlots() {
+      const out = BASE_EXAMS.map(e => Object.assign({}, e));
+      OTHER_IDS.forEach((id, i) => {
+        const c = Store.state.classes[id] || {};
+        const style = (CFG.OTHER_STYLES || [])[i] || {};
+        out.push({ id, name: c.name || "Another class", short: c.name || "Other", date: c.examDate || "", color: style.color, tint: style.tint, icon: style.icon, other: true });
+      });
+      return out;
+    },
     save(opts = {}) {
+      syncExams();
       Store.state.updatedAt = Date.now();
       try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state)); } catch (e) { /* ignore */ }
       clearTimeout(saveTimer);
@@ -125,6 +165,7 @@
     },
     replace(newState) {
       Store.state = merge(freshState(), newState);
+      syncExams();
       try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state)); } catch (e) { /* ignore */ }
     },
     reset() {
@@ -132,6 +173,7 @@
       const drive = Object.assign({}, Store.state.drive, { calendarSyncedAt: 0 });
       Store.state = freshState();
       Store.state.drive = drive;
+      syncExams();
       Store.save({ now: true });
     },
     exam(id) { return CFG.EXAMS.find(e => e.id === id); },
@@ -186,18 +228,19 @@
     applyGuide(id) {
       const c = Store.state.classes[id], g = Store.guideFor(id);
       if (!g) return false;
-      c.topics = (g.topics || []).map(t => ({ id: uid(), text: t.text, details: (t.details || []).slice(), resources: (t.resources || []).slice(), part: t.part || "", style: t.style || "", conf: Number(c.confidence) || 3 }));
+      c.topics = (g.topics || []).map(t => ({ id: uid(), text: t.text, details: (t.details || []).slice(), resources: (t.resources || []).slice(), part: t.part || "", conf: Number(c.confidence) || 3 }));
       c.guideFrom = c.course;
       c.guideVersion = g.updated || "";
       return true;
     },
     className(id) {
       const cls = Store.state.classes[id];
+      if (/^other\d/.test(id)) return (cls && cls.name) || "Other class";
       if (cls && cls.course) return Store.shortCourse(cls.course);
       if (id === "lang") {
         const p = Store.state.profile;
         if (p.langChoice === "Literature") return "Literature";
-        return p.langName ? p.langName : "Language or Literature";
+        return p.langName ? p.langName : "World Language";
       }
       const ex = Store.exam(id);
       return ex ? ex.name : "All classes";
@@ -249,5 +292,6 @@
     }
   };
 
+  syncExams();
   window.Store = Store;
 })();

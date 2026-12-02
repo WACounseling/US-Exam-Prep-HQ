@@ -12,8 +12,10 @@
     const dow = D.dow(date);
     const tut = (state.tutorials || []).filter(t => t.date === date && t.start && t.end).map(t => [D.toMin(t.start), D.toMin(t.end)])
       .concat((state.skips || []).filter(k => k.date === date).map(k => [D.toMin(k.start), D.toMin(k.end)]));
-    return tut.concat(state.busy
-      .filter(b => (b.type === "weekly" && (b.days || []).includes(dow)) || (b.type === "once" && b.date === date))
+    const weekNo = d => Math.floor(D.diff("2026-01-04", D.addDays(d, -D.dow(d))) / 7);
+    const groups = (state.groups || []).filter(g => g.date === date && g.start && g.end).map(g => [D.toMin(g.start), D.toMin(g.end)]);
+    return tut.concat(groups, state.busy
+      .filter(b => (b.type === "weekly" && (b.days || []).includes(dow) && (!b.biweekly || Math.abs(weekNo(date) - weekNo(b.anchor || date)) % 2 === 0)) || (b.type === "once" && b.date === date))
       .filter(b => b.start && b.end)
       .map(b => [D.toMin(b.start), D.toMin(b.end)]));
   }
@@ -46,7 +48,10 @@
       const win = weekend ? [D.toMin(p.weekendStart), D.toMin(p.weekendEnd)] : [D.toMin(p.weekdayStart), D.toMin(p.weekdayEnd)];
       if (!(win[1] > win[0])) continue;
       let cap = Number(weekend ? p.maxWeekend : p.maxWeekday) || 0;
-      if (examDates.has(d)) cap = Math.max(1, cap - 1);   // lighter load on exam days
+      if (examDates.has(d) && !weekend && p.examAfternoons !== false && CFG.EXAM_DAY_STUDY) {
+        // Done by mid-afternoon on exam days: study for the next exam while it's fresh.
+        win[0] = Math.min(win[0], D.toMin(CFG.EXAM_DAY_STUDY.start));
+      } else if (examDates.has(d)) cap = Math.max(1, cap - 1);   // lighter load on exam days
       if (d === D.today()) {
         // Don't schedule sessions that have already started today.
         const now = new Date();
@@ -89,9 +94,9 @@
         const details = (t.details || []).filter(Boolean);
         if (details.length > 4) {
           // Big sections become smaller study sessions, each with the same rating.
-          chunk(details).forEach((part, k) => out.push({ id: `${t.id}-p${k}`, baseId: t.id, name: t.text, items: part, text: `${t.text}: ${part.join(", ")}`, conf: t.conf, isPart: true, resources: t.resources || [], examPart: t.part || "", style: t.style || "" }));
+          chunk(details).forEach((part, k) => out.push({ id: `${t.id}-p${k}`, baseId: t.id, name: t.text, items: part, text: `${t.text}: ${part.join(", ")}`, conf: t.conf, isPart: true, resources: t.resources || [], examPart: t.part || "" }));
         } else {
-          out.push({ id: t.id, baseId: t.id, name: t.text, items: details, text: details.length ? `${t.text}: ${details.join(", ")}` : t.text, conf: t.conf, resources: t.resources || [], examPart: t.part || "", style: t.style || "" });
+          out.push({ id: t.id, baseId: t.id, name: t.text, items: details, text: details.length ? `${t.text}: ${details.join(", ")}` : t.text, conf: t.conf, resources: t.resources || [], examPart: t.part || "" });
         }
       });
       return out;
@@ -126,7 +131,7 @@
         const weight = (6 - conf) + (isNaN(grade) ? 0 : grade < 80 ? 2 : grade < 88 ? 1 : 0);
         for (let r = 0; r < reps; r++) {
           const kind = r === 0 ? "rebuild" : (r === reps - 1 && reps >= 3 ? "mix" : "quiz");
-          tasks.push({ classId: e.id, topicId: t.id, baseId: t.baseId || t.id, topicText: t.text, name: t.name || t.text, items: t.items || [], resources: t.resources || [], examPart: t.examPart || "", style: t.style || "", rep: r, reps, kind, weight, deadline: topicDeadline, earliest: null, done: false });
+          tasks.push({ classId: e.id, topicId: t.id, baseId: t.baseId || t.id, topicText: t.text, name: t.name || t.text, items: t.items || [], resources: t.resources || [], examPart: t.examPart || "", rep: r, reps, kind, weight, deadline: topicDeadline, earliest: null, done: false });
         }
       });
       const allRes = [];
@@ -156,7 +161,6 @@
   // What kind of topic is this? Used to pick a study method that fits.
   // The section name ("Figures of Speech: ...") decides first, then the details.
   function kindOf(task) {
-    if (task.style) return task.style;       // set by the study guide (for example "skills" or "membean")
     const full = (task.topicText || "").toLowerCase();
     const name = full.split(":")[0];
     const k = kindOfText(name, task.classId);
@@ -178,15 +182,9 @@
   }
 
   /* ---------- Overview + numbered steps, built from the study guide ---------- */
-  // Items that contain commas are separated with semicolons, so the list stays readable.
-  const joinList = list => {
-    if (list.length <= 1) return list[0] || "";
-    const sep = list.some(x => x.includes(",")) ? ";" : ",";
-    if (list.length === 2) return sep === ";" ? `${list[0]}; and ${list[1]}` : `${list[0]} and ${list[1]}`;
-    return `${list.slice(0, -1).join(`${sep} `)}${sep} and ${list[list.length - 1]}`;
-  };
+  const joinList = list => list.length <= 1 ? (list[0] || "") : list.length === 2 ? `${list[0]} and ${list[1]}` : `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`;
   // "Review sheets pgs. 2-5" -> "review sheets pgs. 2-5" (keeps names like "Veracross" capitalized)
-  const lc = t => /^[A-Z][a-z]/.test(t) && !/^(Veracross|Quizlet|Google|Shakespeare|The |Writing with Power|Holt Handbook|Sadlier|Long Way Down|Ghost Boys|Good Enough|Formative|Deceptions|Daredevils|Membean|PowerSchool)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  const lc = t => /^[A-Z][a-z]/.test(t) && !/^(Veracross|Quizlet|Google|Shakespeare|The |Writing with Power|Holt Handbook|Sadlier|Long Way Down|Ghost Boys|Good Enough|Formative)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
 
   // Pick the teacher's resources that fit a purpose: strong matches first, then weaker ones.
   function pickRes(res, purpose) {
@@ -236,10 +234,16 @@
       const extras = allRes.filter(r => !/\bpgs?\.|\bpp?\.|page|section|chapter|\bch\.|in the packet|review packet/i.test(r)).map(lc).slice(0, 3);
       const gather = [hasPacket ? "your whole review packet" : "your study guide", ...extras];
       if (!extras.some(r => /quiz/i.test(r))) gather.push("any old quizzes");
+      const fmt = (state.classes[task.classId] || {}).format || "";
+      const practice = {
+        essay: `Pick 2 essay questions your teacher might ask${all.length ? ` (think ${joinList(all.slice(0, 3))})` : ""}. Outline each in 8 minutes: a thesis, 3 points, and the evidence for each. Then write one full body paragraph.`,
+        mc: `Do 25 multiple-choice practice questions from every section in 25 minutes. Cover the choices, answer in your head first, then pick.`,
+        problems: `Do a timed mixed set of 8 to 10 problems from every unit${all.length ? ` (${joinList(all.slice(0, 4))})` : ""}. Show all your work.`
+      }[fmt] || `Without notes, answer questions from every section${all.length ? `: ${joinList(all)}` : ""}.`;
       steps = [
         `Gather ${joinList(gather)}.`,
-        `Without notes, answer questions from every section${all.length ? `: ${joinList(all)}` : ""}.`,
-        "Check your answers against the study guide. Mark everything you missed.",
+        practice,
+        fmt === "essay" ? "Check your outlines against your notes: is every point backed by specific evidence?" : "Check your answers against the study guide. Mark everything you missed.",
         "Spend the last few minutes on just the parts you missed.",
         `Pack your bag for tomorrow${g && g.bring ? `: ${lc(g.bring)}` : ""}.`
       ];
@@ -263,14 +267,7 @@
     }
 
     if (task.kind === "rebuild") {
-      const k0 = kindOf(task);
-      overview = k0 === "reading" ? `First round on ${name}. Practice reading a story you haven't seen, the way the exam will.${partNote}`
-        : k0 === "skills" ? `First round on ${name}. Do a practice lesson and learn from every mistake.${partNote}`
-        : k0 === "membean" ? `Keep up your Membean training. It's the best way to get ready for the vocabulary section.${partNote}`
-        : k0 === "maps" ? `Map practice. Learn where everything is, from memory.${partNote}`
-        : k0 === "analysis" ? `Skills practice. Read cartoons, charts, and graphs the way the exam will ask.${partNote}`
-        : k0 === "essayprep" ? `Plan your essay now so you can write it quickly and well on exam day.${partNote}`
-        : `First round on ${name}. ${fromGuide ? "Use your teacher's materials to build" : "Build"} a study tool you'll use again.${partNote}`;
+      overview = `First round on ${name}. ${fromGuide ? "Use your teacher's materials to build" : "Build"} a study tool you'll use again.${partNote}`;
       const s1 = open(learn);
       const map = {
         grammar: [s1, `Read the rules for ${items.length ? what : name.toLowerCase()}.`, `On a fresh page, redo the practice sentences for ${items.length ? what : name.toLowerCase()} without looking at your old answers.`, `Check your work${check.length ? ` with your ${one(check)}` : ""} and circle anything you missed.`, "For each one you missed, write the rule in your own words."],
@@ -284,13 +281,6 @@
         history: [s1, `Make a timeline or cause-and-effect chart for ${what}.`, "Add the key people, places, and dates.", "Explain it out loud from start to finish."],
         science: [s1, `Draw and label the key diagram or process for ${what} from memory.`, "Check it against your notes and fix or color the parts you missed.", "Explain each step out loud."],
         general: [s1, `Write a question and answer for each part of ${what}.`, "Read through them once, then cover the answers and quiz yourself.", "Put a star by anything you missed."],
-        concepts: [s1, `For each of these, write what it is, how it works, and why it matters: ${items.length ? what : name}.`, "Add a real example for each: a court case, a historical event, or something from current events.", "Explain each one out loud in your own words."],
-        maps: [(() => { const m = res.find(r => /map/i.test(r)); return m ? `Open ${/^your /i.test(m) ? lc(m) : "your " + lc(m)}.` : s1; })(), `Label ${items.length ? what : "each place"} on a blank map from memory.`, "Check it against your map and fix mistakes in a different color.", "Redo just the ones you missed until you get them all."],
-        analysis: [s1, "For each political cartoon, list the symbols and what each one stands for.", "Write the cartoonist's main point in one sentence.", "For each chart or graph, write one fact you can read from it and one conclusion you can draw."],
-        essayprep: [s1, `Look at the possible topics${items.length ? `: ${what}` : ""}.`, "For each one, write a thesis and 3 points, each backed by specific names, dates, or facts.", "Explain why each topic matters: its causes and its effects."],
-        reading: [s1, "Pick a short story you haven't read before (from review day or one your teacher posted).", `Read it once all the way through. Then answer: ${items.length ? what : "who, what, where, and why"}.`, "Find the protagonist, the conflict, the climax, and the theme.", "Check your answers with your notes and ask your teacher about anything you missed."],
-        skills: [s1, "Do one practice skill lesson, start to finish.", "Check your answers with the answer key.", `For each one you missed, figure out why. ${items.length ? `Look closely at ${what}.` : ""}`.trim(), "Ask your teacher about any you still don't get."],
-        membean: ["Open Membean.", "Do a full Membean training session.", "Go back over any words it marked as tricky.", "Say each tricky word and its meaning out loud, then use it in a sentence."],
         speaking: [s1, items.length ? `Write a few sentences${lang ? ` in ${lang}` : ""} for each of these: ${what}.` : `Write a short answer${lang ? ` in ${lang}` : ""} to each practice question.`, "Say each answer out loud 3 times, then try it without looking.", `Practice asking the questions too${lang === "French" ? ", with both tu and vous" : lang === "Spanish" ? ", with both tú and usted" : ""}.`],
         listening: [s1, `Have someone read aloud${lang ? ` in ${lang}` : ""} examples of each: ${what}. Or replay your class audio and review games. Write what you hear.`, "Check your spelling and accents.", "Redo any you missed until you get them right."],
         langwriting: [s1, items.length ? `Practice each of these${lang ? ` in ${lang}` : ""}: ${what}.` : `Write a practice paragraph${lang ? ` in ${lang}` : ""}.`, "Conjugate every verb and make sure adjectives agree.", "Check spelling and accents, then read it out loud."]
@@ -312,13 +302,6 @@
         history: `Without notes, explain the causes, events, and results for ${what}.`,
         science: `Without notes, explain ${what} step by step, or redraw the diagram.`,
         general: `Without notes, answer your own questions about ${what}.`,
-        concepts: `Without notes, explain ${items.length ? what : name}: what each one is, how it works, and why it matters.`,
-        maps: `Label a blank map of ${items.length ? what : "each region"} without looking, then check it.`,
-        analysis: `Pick a cartoon or chart you haven't studied and explain it out loud: the symbols, the main point, and what it shows.`,
-        essayprep: `Without notes, write a full practice essay on one topic in 20 minutes. Then check it against your notes.`,
-        reading: `Read a new short story and answer ${items.length ? what : "the comprehension questions"} without notes.`,
-        skills: `Do a new practice skill lesson without looking at the key, then check it.`,
-        membean: `Do another Membean training session and focus on the words you keep missing.`,
         speaking: `Have someone ask you the questions in a random order. Answer${lang ? ` in ${lang}` : ""} without notes, in full sentences.`,
         listening: `Have someone read aloud new examples (${what}) and write what you hear without looking at your notes.`,
         langwriting: `Without notes, write a new paragraph${lang ? ` in ${lang}` : ""} in 15 minutes. Then check verbs, agreement, spelling, and accents.`
@@ -375,6 +358,8 @@
       case "mix": return `${cls}: mix and teach`;
       case "review": return `${cls}: quick review`;
       case "focus": return `${cls}: focus review`;
+      case "group": return `${cls}: study group`;
+      case "fulltest": return `${cls}: full-length practice exam`;
       case "test": return `${cls}: practice exam`;
       case "gear": return "Gear check: get organized";
       default: return cls;
@@ -396,7 +381,7 @@
     }
 
     const tasks = buildTasks(state);
-    const sameKind = (t, s) => t.kind === s.kind || (s.kind === "focus" && t.rep === 0 && t.kind !== "test");
+    const sameKind = (t, s) => t.kind === s.kind || (s.kind === "focus" && t.rep === 0 && t.kind !== "test") || (s.kind === "group" && t.kind !== "test");
     kept.forEach(s => {
       const match = tasks.find(t => !t.done && t.classId === s.classId && t.topicId === s.topicId && sameKind(t, s));
       if (match) { match.done = true; match.doneDate = s.date; }
@@ -490,6 +475,60 @@
     // 1) Kick-off gear check in the very first slot (unless already done).
     if (!kept.some(s => s.kind === "gear") && !short && slots.length) {
       place(slots[0], { classId: "general", topicId: "gear", topicText: "All classes", kind: "gear" });
+    }
+
+    // 1b) Study groups the student added: each counts as a session for its topic.
+    const extraSessions = [];
+    (state.groups || []).forEach(g => {
+      const id = "group-" + g.id;
+      if (kept.some(k => k.id === id)) return;
+      const t = tasks.find(x => !x.done && x.classId === g.classId && x.kind !== "test" && (!g.topicId || x.baseId === g.topicId || x.topicId === g.topicId));
+      if (t) t.done = true;
+      const cls = window.Store.className(g.classId);
+      const topic = g.topicText || (t && (t.name || t.topicText)) || "your study guide";
+      extraSessions.push({
+        id, date: g.date, start: g.start, end: g.end, classId: g.classId, topicId: t ? t.topicId : "", baseId: t ? t.baseId : "", topicText: topic,
+        resources: t ? t.resources : [], kind: "group", title: `${cls}: study group`, friends: g.friends || "", groupId: g.id, done: false,
+        overview: `Study group${g.friends ? ` with ${g.friends}` : ""} on ${topic}.`,
+        steps: ["Agree on the goal for today before you start.", "Quiz each other with notes closed. Take turns asking.", "Each person teaches one part out loud.", "Write down anything nobody could explain, and ask your teacher."],
+        tip: `Study group on ${topic}. Quiz each other, teach each part out loud, and write down questions for your teacher.`
+      });
+    });
+
+    // 1c) Optional full-length practice exam on a weekend before the shakiest class's exam.
+    const p = state.prefs;
+    if (p.fullPractice && !kept.some(k => k.kind === "fulltest")) {
+      const mins = window.Store.examMinutes();
+      const conf = id => { const c = state.classes[id]; const ts = (c.topics || []); return ts.length ? ts.reduce((a, x) => a + Number(x.conf || 3), 0) / ts.length : Number(c.confidence) || 3; };
+      const cands = CFG.EXAMS.filter(e => D.diff(today, e.date) >= 3).sort((a, b) => conf(a.id) - conf(b.id));
+      for (const e of cands) {
+        const days = Array.from(new Set(slots.map(sl => sl.date))).filter(d => D.isWeekend(d) && D.diff(d, e.date) >= 2).sort().reverse();
+        let placed = false;
+        for (const d of days) {
+          const win = [D.toMin(p.weekendStart), D.toMin(p.weekendEnd)];
+          const free = subtract(win, busyOn(state, d)).find(([a, b]) => b - a >= mins);
+          if (!free) continue;
+          const st0 = free[0], en0 = st0 + mins;
+          slots.filter(sl => sl.date === d && sl.start < en0 && sl.end > st0).forEach(sl => { sl.task = { kind: "blocked" }; });
+          const fmt = (state.classes[e.id] || {}).format || "";
+          const ext = mins > CFG.EXAM_MINUTES;
+          extraSessions.push({
+            id: uid(), date: d, start: D.toTime(st0), end: D.toTime(en0), classId: e.id, topicId: "fulltest", baseId: "fulltest", topicText: "Full-length practice exam",
+            resources: [], kind: "fulltest", title: `${window.Store.className(e.id)}: full-length practice exam`, done: false,
+            overview: `A full ${mins}-minute run-through of your ${window.Store.className(e.id)} exam${ext ? " with your extended time" : ""}, to build stamina for the real thing.`,
+            steps: [
+              "Set up like exam day: a quiet room, your phone in another room, and only the supplies you're allowed.",
+              `Set a timer for ${mins} minutes and work straight through.`,
+              fmt === "essay" ? "Answer a full essay question or two from your study guide, start to finish." : fmt === "mc" ? "Answer as many practice questions from every section as you can, at real-exam speed." : fmt === "problems" ? "Work a full set of problems from every unit, showing all your work." : "Answer questions from every section of your study guide, at real-exam speed.",
+              "Follow your pacing plan: look it over, answer, then check.",
+              "When time's up, check everything and add each mistake to your mistake log."
+            ]
+          });
+          placed = true;
+          break;
+        }
+        if (placed) break;
+      }
     }
 
     // 2) Reserve a practice exam as close to each exam as possible (ideally the day before).
@@ -618,6 +657,21 @@
       trimmed++;
     });
 
+    // 4d) Mistake log: the next session for a class starts with its newest mistakes; practice exams start with all of them.
+    CFG.EXAMS.forEach(e => {
+      const open = ((state.classes[e.id] || {}).mistakes || []).filter(m => !m.fixed);
+      if (!open.length) return;
+      const upcoming = sessions.concat(extraSessions).filter(x => x.classId === e.id && x.date >= today && !x.done)
+        .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+      const next = upcoming.find(x => x.kind !== "test" && x.kind !== "fulltest" && x.kind !== "group");
+      const addStep = (x, text) => {
+        x.steps = [text].concat(x.steps || []);
+        x.tip = `${x.overview} ${x.steps.map((y, i) => `${i + 1}. ${y}`).join(" ")}${x.extra ? ` Tip: ${x.extra}` : ""}`;
+      };
+      if (next) addStep(next, `Start with your mistake log: redo ${open.slice(-2).map(m => `“${m.text}”`).join(" and ")}.`);
+      upcoming.filter(x => x.kind === "test" || x.kind === "fulltest").forEach(x => addStep(x, `First, redo everything in your mistake log (${open.length} item${open.length === 1 ? "" : "s"}).`));
+    });
+
     // 4c) Missed sessions the student folded forward: add a short review to that class's next session.
     kept.filter(k => k.folded).forEach(f => {
       const target = sessions.filter(x => x.classId === f.classId && x.date >= today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
@@ -646,7 +700,7 @@
     else if (shortfall) warnings.push("Some practice exams didn't fit before their exams. Tap “Add more study time” to fit them in.");
     if (!slots.length) warnings.push("There's no open study time before your next exam. Tap “Add more study time.”");
 
-    const all = kept.concat(sessions).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    const all = kept.concat(sessions, extraSessions).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     return { generatedAt: Date.now(), startDate, sessions: all, warnings, note, mode: short || merged || shortfall ? "short" : "normal", merged, trimmed, shortfall, freeSlots: slots.filter(s => !s.task).length, totalSlots: slots.length };
   }
 
@@ -670,7 +724,7 @@
     const { e, t } = cands[0];
     const now = new Date();
     const startMin = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 5) * 5;
-    const task = { classId: e.id, topicId: t.id, baseId: t.baseId || t.id, topicText: t.text, name: t.name || t.text, items: t.items || [], resources: t.resources || [], style: t.style || "", kind: "quiz" };
+    const task = { classId: e.id, topicId: t.id, baseId: t.baseId || t.id, topicText: t.text, name: t.name || t.text, items: t.items || [], resources: t.resources || [], kind: "quiz" };
     return {
       id: uid(), date: today, start: D.toTime(Math.min(startMin, 23 * 60)), end: D.toTime(Math.min(startMin + len, 23 * 60 + 59)),
       classId: e.id, topicId: t.id, baseId: task.baseId, topicText: t.text, resources: task.resources,
