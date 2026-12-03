@@ -25,11 +25,20 @@ This is a separate copy of the Middle School site. It works the same way, with t
   4. When they like to study
   5. Extended time (optional)
 - **My classes:** upload each class's study guide. The reader finds the topics, and students rate each one. They can also turn classes on or off, add an Other class, or change an Other class's name or exam date.
-- **Today:** that day's sessions. Tap **▶ Start** for a timer, numbered steps, and a check-in ("How does this topic feel now?") that adjusts the plan. Also: **Add a session today**, **Feeling overwhelmed?**, and one-tap tutorial suggestions.
+  - Topics are grouped the way the study sessions cover them, so a big topic shows its parts ("Session 1," "Session 2"). Each part shows **✓ Reviewed** once a study session covering it is done, and stays on the list. Each topic shows "2 of 4 study sessions done," and each class shows "6 of 15 study sessions done."
+  - Once a study guide is uploaded, the upload box is hidden. Removing the file (✕) brings it back.
+  - **"My questions" links** (on tutorials, after "Stuck?", and on Today's tutorial reminders) open that class and jump to its **My questions for my teacher** box.
+- **Today:** that day's sessions. Tap **▶ Start** for a timer, numbered steps, and a check-in ("How does this topic feel now?") that adjusts the plan.
+  - The session opens with **"Let's get ready for this session"** (day, time, and materials). **The timer doesn't start on its own:** it pulses and says "Ready to study? Tap the timer to start." Tapping it pauses and restarts it.
+  - **Closing a session pauses it.** The session shows **⏸ In progress** and a **▶ Resume** button, even after the page is reloaded. Also: **Add a session today**, **Feeling overwhelmed?**, and one-tap tutorial suggestions.
 - **My Study Plan:** every session, starting with the next 7 days. Tap any session for details, **Start**, **Move it**, or **Mark done**. Missed sessions can be done now, moved, or **fit into the next session** for that class.
 - **My Weekly Schedule:** a 7-day calendar starting today. **+ Add** on any day adds a tutorial (morning or afternoon; exam tutorials on exam days), something they're busy with, or a day off.
+  - **Drag and drop:** drag a study session to another day (on an iPad, press and hold first). It keeps its time if open, or moves to the closest open time in the student's study hours. It can't go on a past day, a day off, or on or after that class's exam. Study group sessions don't move. Moved sessions stay put when the plan updates, and **Undo** is offered.
+  - **Activity times:** a start time, then either an end time or **How long**. End times only list times later the same day.
 - **Extended time:** students who aren't sure what they get are told to ask that subject's teacher, who has a copy of their accommodations form.
-- **Print my plan**, **Add to my calendar** (Google, or the iPad's Calendar app), **Print my exam week page**, **Share with a parent or advisor**, and a **backup file** to move a plan to another device.
+- **Plan-ready page** (after setup): **Print**, **Share**, **View on my dashboard**, and add to a calendar.
+- **Tips open as pop-ups** over the page the student is on.
+- **Print my plan** (choose **Just my schedule** or **My full plan**), **Add to my calendar** (Google, or the iPad's Calendar app), **Print my exam week page**, **Share with a parent or advisor**, and a **backup file** to move a plan to another device.
 - **Built for high school:**
   - **Exam-day afternoons:** students are done by 2:45 p.m. on exam days, so the plan can schedule study for the *next* exam starting at 3 p.m. (on by default; a checkbox in My Weekly Schedule > My study times).
   - **Exam review days** (Dec. 9 and 10) show on the calendar and My Study Plan. Today reminds students the night before to bring their questions and study guides.

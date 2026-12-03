@@ -14,7 +14,10 @@
       .concat((state.skips || []).filter(k => k.date === date).map(k => [D.toMin(k.start), D.toMin(k.end)]));
     const weekNo = d => Math.floor(D.diff("2026-01-04", D.addDays(d, -D.dow(d))) / 7);
     const groups = (state.groups || []).filter(g => g.date === date && g.start && g.end).map(g => [D.toMin(g.start), D.toMin(g.end)]);
-    return tut.concat(groups, state.busy
+    // Sessions the student dragged to a new day on the calendar stay where they put them.
+    const pinned = ((state.plan && state.plan.sessions) || []).filter(s => s.pinned && !s.done && s.date === date && s.start && s.end)
+      .map(s => [D.toMin(s.start), D.toMin(s.end) + 10]);
+    return tut.concat(groups, pinned, state.busy
       .filter(b => (b.type === "weekly" && (b.days || []).includes(dow) && (!b.biweekly || Math.abs(weekNo(date) - weekNo(b.anchor || date)) % 2 === 0)) || (b.type === "once" && b.date === date))
       .filter(b => b.start && b.end)
       .map(b => [D.toMin(b.start), D.toMin(b.end)]));
@@ -375,22 +378,28 @@
     // Keep finished sessions from an earlier plan.
     const old = (state.plan && state.plan.sessions) || [];
     // Keep finished sessions, and missed sessions the student folded into later ones.
-    const kept = old.filter(s => s.done || s.folded);
+    // Also keep sessions the student moved by hand (pinned), unless that day has passed.
+    let kept = old.filter(s => s.done || s.folded || (s.pinned && s.date >= today));
     if (CFG.EXAMS.every(e => e.date < today)) {
       return { generatedAt: Date.now(), startDate, sessions: kept, warnings: [], mode: "done", freeSlots: 0, totalSlots: 0 };
     }
 
     const tasks = buildTasks(state);
     const sameKind = (t, s) => t.kind === s.kind || (s.kind === "focus" && t.rep === 0 && t.kind !== "test") || (s.kind === "group" && t.kind !== "test");
+    const orphans = new Set();
     kept.forEach(s => {
       const match = tasks.find(t => !t.done && t.classId === s.classId && t.topicId === s.topicId && sameKind(t, s));
       if (match) { match.done = true; match.doneDate = s.date; }
+      // A moved session whose topic is gone. (The kickoff and full practice sessions aren't topics.)
+      else if (!s.done && !s.folded && s.kind !== "gear" && s.kind !== "fulltest") orphans.add(s);
+      if (!s.done && !s.folded) return;
       // A combined focus review also covered a second topic.
       [].concat(s.combinedWith || []).forEach(id => {
         const other = tasks.find(t => !t.done && t.classId === s.classId && t.topicId === id && t.rep === 0);
         if (other) { other.done = true; other.doneDate = s.date; }
       });
     });
+    kept = kept.filter(s => !orphans.has(s));
     // Later reps can't happen before the next spacing gap after a finished rep.
     tasks.forEach(t => {
       if (t.done || t.kind === "test") return;
@@ -466,7 +475,7 @@
       task.done = true; task.scheduled = slot.date;
       sessions.push({
         id: uid(), date: slot.date, start: D.toTime(slot.start), end: D.toTime(slot.end),
-        classId: task.classId, topicId: task.topicId, baseId: task.baseId || task.topicId, topicText: task.topicText, resources: task.resources || [],
+        classId: task.classId, topicId: task.topicId, baseId: task.baseId || task.topicId, topicText: task.topicText, resources: task.resources || [], items: task.items || [],
         kind: task.kind, title: titleFor(task, state), ...instructions(task, state), done: false,
         ...(task.combinedWith ? { combinedWith: task.combinedWith } : {})
       });
@@ -732,5 +741,5 @@
     };
   }
 
-  window.Planner = { generate, buildSlots, topicsFor, extraSession };
+  window.Planner = { generate, buildSlots, topicsFor, extraSession, busyOn, subtract, chunk };
 })();

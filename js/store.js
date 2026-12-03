@@ -78,6 +78,8 @@
       mindprintReport: null,  // { name, link } of an uploaded report
       accom: { extended: "none", customMinutes: "" },
       plan: null,
+      // A study session the student started and closed before finishing: { id, classId, topicId, kind, i, left }.
+      inProgress: null,
       earnedBadges: [],
       drive: { folderId: "", guidesFolderId: "", schedulesFolderId: "", dataFileId: "", calendarId: "", calendarSyncedAt: 0, mindprintFolderId: "" }
     };
