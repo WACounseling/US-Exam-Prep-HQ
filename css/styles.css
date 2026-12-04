@@ -83,8 +83,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .account { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); }
 .sync { display: inline-flex; align-items: center; gap: 6px; opacity: .95; }
 .sync::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); }
-.sync.ok::before { background: #7ee2a8; }
-.sync.warn::before { background: #ffb3b3; }
+.sync.sync-ok::before { background: #7ee2a8; }
+/* Problem saving: a white pill with dark red text so it stands out on the red header. */
+.sync.sync-bad { background: var(--white); color: #7a1426; font-weight: 800; padding: 4px 10px; border-radius: 999px; opacity: 1; }
+.sync.sync-bad::before { display: none; }
 .avatar {
   width: 34px; height: 34px; border-radius: 50%; background: var(--white); color: var(--red);
   display: grid; place-items: center; font-weight: 800;
@@ -561,7 +563,7 @@ footer { max-width: 1160px; margin: 0 auto; padding: 0 20px 40px; color: var(--m
 .tip-day h3 { margin-bottom: 6px; }
 
 /* Guided setup */
-body.in-setup .tabs { display: none; }
+/* The tabs stay visible during setup and on the plan-ready page too. */
 .wizard { max-width: 720px; margin: 0 auto; background: var(--white); border-radius: var(--r-lg); border: 1px solid var(--line); padding: 28px; }
 .wizard h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); color: var(--red); }
 .wiz-progress { display: grid; gap: 6px; margin-bottom: 20px; }
@@ -766,7 +768,6 @@ html.hc .tab { color: #fff; }
   .tab .t-icon { font-size: 1.25rem; }
   .tab[aria-current="page"] { border-top-color: var(--yellow); background: rgba(255,255,255,.08); }
   body { padding-bottom: 76px; }
-  body.in-setup { padding-bottom: 0; }
   .toast { bottom: 90px; }
   dialog.focus { max-width: none; width: 100%; height: 100%; max-height: none; margin: 0; border-radius: 0; }
 }
@@ -1083,3 +1084,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .mistake-add { display: flex; gap: 8px; }
 .mistake-add input { flex: 1; min-width: 0; }
 .card-extras { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* A save problem stays visible on iPads and phones too (the normal status hides there). */
+.account .sync.sync-bad .sync-text { display: inline; }
+@media (max-width: 600px) { .account .sync.sync-bad { display: inline-flex; font-size: .75rem; padding: 3px 8px; } }
